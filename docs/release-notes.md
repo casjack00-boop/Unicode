@@ -85,3 +85,31 @@ requires a separate authorised staging and infrastructure acceptance process.
 See [maintenance handover](maintenance-handover.md), [deployment runbook](deployment-runbook.md)
 and [CI quality gates](ci-quality-gates.md). Historical package documents remain
 useful design evidence, not permission to run old setup commands on live data.
+
+## Package U — Render compatibility (1 December 2026)
+
+Accepted implementation: `a1f3a9fcbd62720408b81d446de2e066ccaba045`.
+Upstream main was integrated into the feature branch; the startup orchestration
+was preserved, the sample-data fix registered with startup migrations, and
+Render binding, proxy validation and external upload configuration implemented.
+The multi-hop ingress correction was integrated without the temporary staging
+harness. See [Render staging](render-staging.md) for setup and troubleshooting.
+
+| Check | Result |
+| --- | --- |
+| Final Node regression | 392/392 |
+| JavaScript syntax | 134/134 |
+| npm locked dependency audit | Zero known vulnerabilities at acceptance |
+| GitHub CI on push and pull request | 8/8 checks green for a1f3a9f |
+| Hosted HTTPS readiness and security headers | Passed on 4097a67 |
+| Hosted API smoke | 7/7 on corrected baseline |
+| Restricted staging security | 10/10 on 3b5a148 |
+| Hosted manual functional acceptance | 15/15 reported on 3b5a148 |
+| Harness removal and restored staging deployment | 6dd8137, reported successful |
+
+The earlier Package S results above remain historical. Package U evidence is
+from developer terminal output, manual acceptance reports and the GitHub Checks
+screenshot. The restricted staging test did not verify actual email receipt.
+Resend testing-domain restrictions and ephemeral file storage remain blockers
+for a public production release. PR #9 remains unmerged at acceptance; merge
+requires maintainer approval after the 2 December submission deadline.

@@ -6,7 +6,7 @@ UniMarket is a UT Tyler student capstone marketplace, not an official university
 service. The application is a mobile-first PWA using vanilla HTML/CSS/JavaScript,
 Express on Node.js and PostgreSQL. No separate frontend build is required.
 The supported production contract is a single application process behind a
-same-host HTTPS reverse proxy, not an approved multi-instance topology. Render compatibility is a separate [staging candidate](render-staging.md), pending hosted acceptance.
+same-host HTTPS reverse proxy, not an approved multi-instance topology. Render compatibility is a separate [staging candidate](render-staging.md), with hosted functional and proxy acceptance completed on 1 December 2026.
 
 | Layer | Entry points and maintenance responsibility |
 | --- | --- |
@@ -94,9 +94,11 @@ See [database maintenance](database-maintenance.md), [photo uploads](photo-uploa
 
 ## Release handoff record
 
-Accepted functional source: `5822b69`. Package T's final commit, final CI run
-URL, independent reviewer, owner approval and deployment environment must be
-recorded at the actual handoff; none is assumed here. A tracked-source ZIP is
+Package T closed at `50b6bfc`. Package U's accepted implementation is
+`a1f3a9fcbd62720408b81d446de2e066ccaba045` on
+`feature/post-merge-stabilisation`. PR #9 was open and unmerged at acceptance.
+See the [Render staging record](render-staging.md) for the tested topology and
+limitations. Maintainer approval and production rollout remain outstanding. A tracked-source ZIP is
 not a database backup and cannot reproduce local accounts or uploaded files.
 Keep the private operational data and secrets separately under approved access.
 

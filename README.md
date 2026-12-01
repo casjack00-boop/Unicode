@@ -169,9 +169,9 @@ See [continuous integration](docs/continuous-integration.md) for isolation, loca
 
 ## Known limitations
 
-- UniMarket runs locally and is not hosted yet, so the "Get the app" QR code is a placeholder.
+- An isolated Render staging deployment has been validated; no public production release has been approved. The "Get the app" QR code remains a placeholder.
 - Live barcode scanning needs HTTPS or localhost. Browser acceptance of ISBN scanning, photograph scanning and PWA offline behaviour remains outstanding.
-- Production HTTPS, real email delivery, persistent upload storage, PostgreSQL TLS and encrypted off-site backups still require validation. See [production configuration](docs/production-configuration.md) and the [deployment and rollback runbook](docs/deployment-runbook.md).
+- Staging HTTPS and hosted functionality have been verified within the documented scope. Real email delivery, durable upload storage, production-specific PostgreSQL TLS and encrypted off-site backups still require validation. See [production configuration](docs/production-configuration.md) and the [deployment and rollback runbook](docs/deployment-runbook.md).
 - Automated browser tests use synthetic fixtures, not comprehensive authenticated end-to-end coverage; physical-device testing and formal accessibility certification are outstanding.
 
 ## Release and handover
@@ -179,6 +179,7 @@ See [continuous integration](docs/continuous-integration.md) for isolation, loca
 - [Release notes and acceptance evidence](docs/release-notes.md)
 - [Technical and maintenance handover](docs/maintenance-handover.md)
 - [Deployment and rollback runbook](docs/deployment-runbook.md)
+- [Render staging setup and troubleshooting](docs/render-staging.md)
 - [Browser testing](docs/browser-testing.md) and [CI quality gates](docs/ci-quality-gates.md)
 
 Use the agreed release revision and revalidate before requesting review. Historical package notes are not instructions to replay migrations on a populated database.
