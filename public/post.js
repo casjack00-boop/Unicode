@@ -13,8 +13,31 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const OK_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 let photoURLs = [];
-let photos = [];           // files the student picked
+let photos = [];           // new Files or existing {id,url} records
+let expectedPhotoIds = [];
+function existingPhoto(photo) { return Number.isInteger(photo?.id); }
+function setExistingPhotos(records) {
+  if (!Array.isArray(records) || records.some(p => !existingPhoto(p) || !window.UniMarketPhotoGallery.photoSources([p]).length)) throw new Error('Unable to load the existing photos safely. Reload the editor.');
+  photos = records;
+  expectedPhotoIds = records.map(p => p.id);
+  drawPhotos();
+}
+function photoEditNeeded() {
+  return photos.some(p => !existingPhoto(p)) || photos.length !== expectedPhotoIds.length;
+}
+async function saveEditedPhotos() {
+  const data = new FormData();
+  data.append('manifest', JSON.stringify({expected: expectedPhotoIds, keep: photos.filter(existingPhoto).map(p => p.id)}));
+  photos.filter(p => !existingPhoto(p)).forEach(file => data.append('photos', file));
+  const response = await fetch('/api/listings/' + encodeURIComponent(editListingId) + '/photos', {method: 'PUT', credentials: 'same-origin', body: data});
+  const result = await response.json();
+  if (!response.ok || !result.ok) throw new Error(result.error || 'Unable to save photos.');
+  setExistingPhotos(result.photos);
+}
 let condition = 'good';    // chosen condition chip
+const editParams = new URLSearchParams(location.search);
+const editListingId = editParams.has('edit') ? editParams.get('edit') : null;
+const editingListing = editListingId !== null;
 
 function showMessage(text, kind) {
   message.textContent = text;
@@ -73,14 +96,15 @@ function drawPhotos() {
     const box = document.createElement('div');
     box.className = 'thumb';
     const img = document.createElement('img');
-    img.src = URL.createObjectURL(file);
-    photoURLs.push(img.src);
+    if (existingPhoto(file)) img.src = file.url;
+    else { img.src = URL.createObjectURL(file); photoURLs.push(img.src); }
     img.alt = 'Photo ' + (i + 1);
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = '×';
     remove.setAttribute('aria-label', 'Remove photo ' + (i + 1));
     remove.addEventListener('click', () => {
+      if (postBtn.disabled) return;
       photos.splice(i, 1);
       drawPhotos();
     });
@@ -105,6 +129,7 @@ function drawPhotos() {
 }
 
 photoInput.addEventListener('change', () => {
+  if (postBtn.disabled) { photoInput.value = ''; return; }
   const picked = Array.from(photoInput.files);
   photoInput.value = '';  // lets them pick the same file again later
   for (const file of picked) {
@@ -149,7 +174,7 @@ form.addEventListener('submit', async (event) => {
   if (problem) { showMessage(problem, 'error'); form.querySelector('.invalid')?.focus(); return; }
 
   postBtn.disabled = true;
-  showMessage('Posting your item...');
+  showMessage(editingListing ? 'Saving your changes...' : 'Posting your item...');
 
   const item = {
     title: document.getElementById('title').value.trim(),
@@ -170,7 +195,25 @@ form.addEventListener('submit', async (event) => {
   if (item.category === 'furniture') item.dimensions = window.UniMarketSeller?.dimensions() || null;
 
   let postedId = null;
+  let detailsSaved = false;
   try {
+    if (editingListing) {
+      form.inert = true;
+      const response = await fetch('/api/listings/' + encodeURIComponent(editListingId) + '/edit', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+        body: JSON.stringify(item)
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Unable to save changes.');
+      detailsSaved = true;
+      if (photoEditNeeded()) {
+        showMessage('Saving photo changes...');
+        await saveEditedPhotos();
+      }
+      showMessage('Listing updated!', 'ok');
+      window.location.href = '/item.html?id=' + encodeURIComponent(result.id);
+      return;
+    }
     // 1. Create the listing
     const response = await fetch('/api/listings', {
       method: 'POST',
@@ -212,7 +255,8 @@ form.addEventListener('submit', async (event) => {
       setTimeout(() => { window.location.href = '/item.html?id=' + encodeURIComponent(postedId); }, 2500);
       return;
     }
-    showMessage(error.message, 'error');
+    if (editingListing) form.inert = false;
+    showMessage(detailsSaved ? 'Listing details saved, but photo changes could not be confirmed: ' + error.message + ' Retry or reload to check the current photos.' : error.message, 'error');
     postBtn.disabled = false;
   }
 });

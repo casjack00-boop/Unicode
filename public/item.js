@@ -7,7 +7,7 @@ const comingSoon = document.getElementById('coming-soon');
 // ---------- 2. Helpers ----------
 
 // Show a message (like "Listing not found.") and keep the item hidden
-function showError(message) {
+function showError(message, retry = false) {
   statusEl.textContent = message;
   statusEl.classList.add('error');
   statusEl.hidden = false;
@@ -20,6 +20,13 @@ function showError(message) {
   back.className = 'status-back';
   statusEl.appendChild(document.createElement('br'));
   statusEl.appendChild(back);
+  if (retry) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'status-retry';
+    button.textContent = 'Retry loading listing';
+    button.addEventListener('click', () => location.reload());
+    statusEl.appendChild(button);
+  }
 }
 
 // 6000 cents -> "$60", 2550 -> "$25.50", 0 -> "Free"
@@ -44,31 +51,9 @@ function postedAgo(dateText) {
   return `Posted ${days} days ago`;
 }
 
-// Show photo number "which" (0, 1, 2) with a "1 / 3" counter you can tap
+// Open the interactive gallery when listing photos are available.
 function showPhotos(photos, title) {
-  const box = document.getElementById('photo');
-  const counter = document.getElementById('photo-count');
-  let which = 0;
-
-  const img = document.createElement('img');
-  img.className = 'photo-img';
-  img.alt = title;
-  box.querySelector('.photo-placeholder').replaceWith(img);
-
-  function draw() {
-    img.src = photos[which].url;
-    counter.textContent = `${which + 1} / ${photos.length}`;
-    counter.setAttribute('aria-label', `Photo ${which + 1} of ${photos.length}. Show next photo`);
-  }
-
-  if (photos.length > 1) {
-    counter.hidden = false;
-    counter.title = 'Next photo';
-    const next = () => { which = (which + 1) % photos.length; draw(); };
-    counter.addEventListener('click', next);
-    img.addEventListener('click', next);
-  }
-  draw();
+  window.UniMarketPhotoGallery.mount(document.getElementById('photo'), photos, title);
 }
 
 // "like_new" -> "Like New", "textbooks" -> "Textbooks"
@@ -83,6 +68,41 @@ function formatLabel(text) {
 function setText(id, value) {
   document.getElementById(id).textContent = value ?? '';
 }
+
+// Owner actions are never revealed from a URL parameter or local storage.
+async function showOwnerActions(listing) {
+  const menu = document.getElementById('listing-owner-menu');
+  const edit = document.getElementById('edit-own-listing');
+  menu.hidden = true;
+  menu.open = false;
+  edit.hidden = true;
+  try {
+    let user;
+    if (window.UniMarketSession) ({ user } = await window.UniMarketSession.read());
+    else {
+      const response = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) return;
+      ({ user } = await response.json());
+    }
+    if (!user?.id || String(user.id) !== String(listing.seller_id)) return;
+    if (listing.status === 'active') {
+      edit.href = '/post.html?edit=' + encodeURIComponent(listing.id) + '&from=item';
+      edit.hidden = false;
+    }
+    menu.hidden = false;
+  } catch { /* The public item remains usable; ownership is not established. */ }
+}
+const ownerMenu = document.getElementById('listing-owner-menu');
+document.addEventListener('click', event => {
+  if (ownerMenu.open && !ownerMenu.contains(event.target)) ownerMenu.open = false;
+});
+ownerMenu.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && ownerMenu.open) {
+    ownerMenu.open = false;
+    ownerMenu.querySelector('summary').focus();
+  }
+});
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 
 // ---------- 3. Load the listing ----------
 async function loadListing() {
@@ -100,7 +120,8 @@ async function loadListing() {
 
     // A missing item comes back as an error status (like 404)
     if (!response.ok) {
-      showError('Listing not found.');
+      if (response.status === 404 || response.status === 400) showError('Listing not found.');
+      else showError('Unable to load this listing. Please try again.', true);
       return;
     }
 
@@ -156,6 +177,7 @@ async function loadListing() {
     // Swap "Loading..." for the real content
     statusEl.hidden = true;
     itemEl.hidden = false;
+    showOwnerActions(listing);
     window.UniMarketDiscovery?.initItem(listing);
     const offerLink = document.getElementById('offer-link');
     const reserved = listing.status === 'reserved';
@@ -164,8 +186,7 @@ async function loadListing() {
     offerLink.textContent = reserved ? 'View my transactions' : 'Make an offer / reserve';
   } catch (err) {
     // Network problem or the server is down
-    console.error(err);
-    showError('Listing not found.');
+    showError('Unable to load this listing. Please try again.', true);
   }
 }
 
@@ -182,6 +203,7 @@ messageBtn.addEventListener('click', () => {
 // ---------- 5. Seller ratings ----------
 let ratingSellerId = null;
 let pickedStars = 0;
+let ratingBusy = false;
 
 function starText(avg) {
   const full = Math.round(avg || 0);
@@ -239,7 +261,14 @@ document.querySelectorAll('#star-pick button').forEach((b) => {
 document.getElementById('rate-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const msg = document.getElementById('rate-message');
-  if (!pickedStars) { msg.textContent = 'Tap 1 to 5 stars first.'; return; }
+  if (ratingBusy || e.currentTarget.hidden || !ratingSellerId) return;
+  if (!pickedStars) { msg.textContent = 'Choose 1 to 5 stars first.'; document.querySelector('#star-pick button')?.focus(); return; }
+  const form = e.currentTarget;
+  const controls = [...form.querySelectorAll('button, input')];
+  ratingBusy = true;
+  form.setAttribute('aria-busy', 'true');
+  controls.forEach(control => { control.disabled = true; });
+  msg.textContent = 'Saving rating…';
   try {
     const res = await fetch('/api/sellers/' + encodeURIComponent(ratingSellerId) + '/rating', {
       method: 'POST',
@@ -250,9 +279,13 @@ document.getElementById('rate-form').addEventListener('submit', async (e) => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not save your rating.');
     msg.textContent = 'Thanks! Your rating is saved.';
-    loadRating(ratingSellerId);
+    await loadRating(ratingSellerId);
   } catch (err) {
-    msg.textContent = err.message;
+    msg.textContent = err.message || 'Unable to save your rating. Please try again.';
+  } finally {
+    ratingBusy = false;
+    form.setAttribute('aria-busy', 'false');
+    controls.forEach(control => { control.disabled = false; });
   }
 });
 

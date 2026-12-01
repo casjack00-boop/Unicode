@@ -32,3 +32,21 @@
 .tx-availability-day input:disabled { opacity:.65; }
 
 #tx-availability summary { cursor:pointer; font-weight:600; padding:8px 0; }
+
+#tx-availability-quick { display:grid; gap:10px; }
+.tx-quick-fieldset { border:0; padding:0; margin:0; min-width:0; }
+.tx-quick-fieldset legend { font-weight:600; margin-bottom:8px; }
+.tx-weekdays { display:flex; flex-wrap:wrap; gap:6px; }
+.tx-weekdays button { flex:1 1 44px; min-width:44px; padding:6px; }
+.tx-weekdays button[aria-pressed="true"] { background:var(--navy); color:white; border-color:var(--link); box-shadow:inset 0 0 0 2px currentColor; }
+.tx-quick-times { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 120px),1fr)); gap:8px; }
+.tx-quick-times label { display:grid; gap:4px; min-width:0; }
+.tx-quick-times input { width:100%; box-sizing:border-box; }
+.tx-availability-hint { color:var(--muted); font-size:.875rem; }
+
+/* Native date/time controls have browser-specific intrinsic widths. */
+.tx-card form, #tx-controls, .tx-main > *, .tx-availability-day { min-width: 0; }
+.tx-card :is(input:not([type="checkbox"]):not([type="radio"]), select) { max-width: 100%; }
+.tx-day-check { min-height: 44px; }
+.tx-day-check input[type="checkbox"] { flex: none; }
+#tx-availability summary { min-height: 44px; }

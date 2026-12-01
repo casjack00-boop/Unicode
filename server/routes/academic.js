@@ -1,10 +1,11 @@
+const { safeErrorId } = require('../http-security');
 const express = require('express');
 const pool = require('../db');
 const requireUser = require('../requireUser');
 const { parsePreferences, parseRequest, validId } = require('../academic-rules');
 const router = express.Router();
 router.use(requireUser, (req,res,next) => { res.setHeader('Cache-Control','private, no-store'); next(); });
-const fail = (res,e) => { console.error('Academic discovery:',e); res.status(500).json({error:'Unable to complete this request.'}); };
+const fail = (res,e) => { console.error('Academic discovery:',safeErrorId(e)); res.status(500).json({error:'Unable to complete this request.'}); };
 const fields = `l.id,l.title,l.price_cents,l.condition,l.category,l.status,l.department,l.course_number,
   (SELECT url FROM listing_photos WHERE listing_id=l.id ORDER BY position LIMIT 1) AS photo_url`;
 // Use the authenticated account only; do not expose personal academic preferences to others.

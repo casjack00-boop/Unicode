@@ -5,8 +5,9 @@ async function storePhotoBatch(pool, listingId, ownerId, urls, max=3) {
   const client=await pool.connect();
   try {
     await client.query('BEGIN');
-    const listing=await client.query('SELECT seller_id FROM listings WHERE id=$1 FOR UPDATE',[listingId]);
+    const listing=await client.query('SELECT seller_id, status FROM listings WHERE id=$1 FOR UPDATE',[listingId]);
     if (!listing.rowCount || String(listing.rows[0].seller_id)!==String(ownerId)) throw Object.assign(new Error('Listing not found or no longer yours.'),{status:403});
+    if (listing.rows[0].status !== 'active') throw Object.assign(new Error('Only active listings can be edited.'),{status:409});
     const result=await client.query('SELECT position FROM listing_photos WHERE listing_id=$1 ORDER BY position',[listingId]);
     const taken=new Set(result.rows.map(row=>Number(row.position)));
     const free=Array.from({length:max},(_,i)=>i+1).filter(n=>!taken.has(n));

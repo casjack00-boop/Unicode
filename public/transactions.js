@@ -1,5 +1,31 @@
 (() => {
   const $ = id => document.getElementById(id);
+  // Transactions may be opened from a listing, Profile or an alert. Keep direct entry safe.
+  function initTransactionNavigation() {
+    const back = $('tx-back');
+    if (!back) return;
+    const entryPages = new Set(['/', '/index.html', '/browse.html', '/academic.html',
+      '/item.html', '/login.html', '/messages.html', '/my-listings.html', '/notifications.html',
+      '/post.html', '/profile.html', '/roommates.html', '/safety.html', '/settings.html',
+      '/saved.html', '/help.html', '/moderation.html', '/moderation-reports.html',
+      '/moderation-disputes.html', '/account-moderation.html', '/support-admin.html']);
+    let previous;
+    try {
+      const candidate = new URL(document.referrer);
+      if (candidate.origin === location.origin && entryPages.has(candidate.pathname)) previous = candidate;
+    } catch (_) { /* Direct entry: keep the Browse fallback. */ }
+    if (!previous) return;
+    back.href = previous.pathname + previous.search + previous.hash;
+    back.setAttribute('aria-label', 'Back to previous page');
+    back.title = 'Back to previous page';
+    back.addEventListener('click', event => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+          event.shiftKey || event.altKey || history.length <= 1) return;
+      event.preventDefault();
+      history.back();
+    });
+  }
+  initTransactionNavigation();
   const listingId = new URLSearchParams(location.search).get('listing');
   const targetDeal = new URLSearchParams(location.search).get('deal');
   let jumpToDeal = Boolean(targetDeal);
@@ -19,11 +45,66 @@
   const campusSpots=['University Center — public entrance','Muntz Library — public entrance'];
   const campusTime=value=>new Date(value).toLocaleString(undefined,{timeZone:'America/Chicago',timeZoneName:'short'});
   const availabilityFields=[];
+  const orderedDays=[1,2,3,4,5,6,0];
+  const timePattern=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  const validHours=(start,end)=>timePattern.test(start)&&timePattern.test(end)&&start<end;
+  let availabilityReady=false, availabilitySaving=false, advancedAvailability=false;
+  let quickOriginalDays=new Set(), quickMixed=false;
+  const availabilityStatus=text=>{ $('tx-availability-status').textContent=text; };
+  function syncAvailabilityControls(){
+    for(const f of availabilityFields){
+      f.dayButton.setAttribute('aria-pressed',String(f.enabled.checked));
+      f.dayButton.disabled=availabilitySaving;
+      f.enabled.disabled=availabilitySaving;
+      f.start.disabled=f.end.disabled=availabilitySaving||!f.enabled.checked;
+    }
+    $('tx-availability-from').disabled=$('tx-availability-until').disabled=availabilitySaving;
+    $('tx-availability-mode').disabled=$('tx-availability-save').disabled=!availabilityReady||availabilitySaving;
+  }
+  function refreshQuickAvailability(){
+    const selected=availabilityFields.filter(f=>f.enabled.checked);
+    quickOriginalDays=new Set(selected.map(f=>f.day));
+    const first=selected[0];
+    const mixed=quickMixed=Boolean(first&&selected.some(f=>f.start.value!==first.start.value||f.end.value!==first.end.value));
+    $('tx-availability-from').value=mixed?'':first?.start.value||'09:00';
+    $('tx-availability-until').value=mixed?'':first?.end.value||'17:00';
+    $('tx-availability-hint').textContent=mixed
+      ? 'Different hours are set. Leave both times blank to keep existing hours, enter a common range to replace them, or open Advanced to edit each day. New days need a time range.'
+      : 'These hours apply to every highlighted day. Use Advanced for different hours on individual days. Deselect all days to clear your availability.';
+  }
+  function applyQuickAvailability(forAdvanced=false){
+    const selected=availabilityFields.filter(f=>f.enabled.checked);
+    if(!selected.length)return true;
+    const from=$('tx-availability-from'), until=$('tx-availability-until');
+    if(!from.value&&!until.value){
+      if(forAdvanced)return true; // Individual fields remain intact; newly enabled days can be edited there.
+      if(quickMixed&&selected.every(f=>quickOriginalDays.has(f.day)))return true;
+    }
+    if(!validHours(from.value,until.value)){
+      availabilityStatus('Enter a valid From and Until time (Until must be later). Clear both times before opening Advanced to edit individual hours.');
+      (from.value?until:from).focus();return false;
+    }
+    for(const f of selected){f.start.value=from.value;f.end.value=until.value;}
+    return true;
+  }
+  function toggleAvailabilityMode(){
+    if(!availabilityReady||availabilitySaving||busy)return;
+    if(!advancedAvailability&&!applyQuickAvailability(true))return;
+    advancedAvailability=!advancedAvailability;
+    $('tx-availability-quick').hidden=advancedAvailability;
+    $('tx-availability-days').hidden=!advancedAvailability;
+    const mode=$('tx-availability-mode');
+    mode.setAttribute('aria-expanded',String(advancedAvailability));
+    mode.textContent=advancedAvailability?'Return to quick setup':'Advanced — individual day hours';
+    if(!advancedAvailability)refreshQuickAvailability();
+    availabilityStatus('');syncAvailabilityControls();
+  }
   async function initAvailability(){
     try {
       const {availability}=await api('/api/transactions/availability');
-      const root=$('tx-availability-days'); root.replaceChildren(); availabilityFields.length=0;
-      for(let day=0;day<7;day++){
+      const root=$('tx-availability-days'), quick=$('tx-availability-weekdays');
+      root.replaceChildren();quick.replaceChildren();availabilityFields.length=0;
+      for(const day of orderedDays){
         const current=availability.find(slot=>slot.day===day);
         const group=el('fieldset',null,'tx-availability-day');
         group.append(el('legend',weekdays[day]));
@@ -32,22 +113,39 @@
         const check=el('div',null,'tx-day-check');check.append(enabled,label);group.append(check);
         const start=field(group,'From','available-start-'+day,'time',current?.start||'09:00');
         const end=field(group,'Until','available-end-'+day,'time',current?.end||'17:00');
-        function sync(){start.disabled=end.disabled=!enabled.checked;}
-        enabled.addEventListener('change',sync);sync();root.append(group);
-        availabilityFields.push({day,enabled,start,end});
+        const dayButton=button(weekdays[day].slice(0,3),()=>{
+          if(availabilitySaving||busy)return;
+          enabled.checked=!enabled.checked;syncAvailabilityControls();
+        });
+        dayButton.setAttribute('aria-label',weekdays[day]);
+        enabled.addEventListener('change',syncAvailabilityControls);
+        root.append(group);quick.append(dayButton);
+        availabilityFields.push({day,enabled,start,end,dayButton});
       }
+      availabilityReady=true;refreshQuickAvailability();syncAvailabilityControls();
+      $('tx-availability-quick').hidden=false;
       $('tx-availability').hidden=false;
-      $('tx-availability-form').querySelector('button').disabled=false;
-    } catch(e){$('tx-availability').hidden=false;$('tx-availability-status').textContent=e.message;}
+    } catch(e){$('tx-availability').hidden=false;availabilityStatus(e.message);}
   }
+  $('tx-availability-mode').addEventListener('click',toggleAvailabilityMode);
   $('tx-availability-form').addEventListener('submit',async e=>{
-    e.preventDefault();const button=e.currentTarget.querySelector('button');if(button.disabled||busy)return;
-    const availability=availabilityFields.filter(f=>f.enabled.checked).map(f=>({day:f.day,start:f.start.value,end:f.end.value}));
-    if(availability.some(s=>s.start>=s.end)){ $('tx-availability-status').textContent='End time must be later than start time.';return; }
-    button.disabled=true;
-    try {await api('/api/transactions/availability','PUT',{availability});$('tx-availability-status').textContent='Weekly availability saved.';await load();}
-    catch(e){$('tx-availability-status').textContent=e.message;}
-    finally{button.disabled=false;}
+    e.preventDefault();if(!availabilityReady||availabilitySaving||busy)return;
+    if(!advancedAvailability&&!applyQuickAvailability())return;
+    const invalid=availabilityFields.find(f=>f.enabled.checked&&!validHours(f.start.value,f.end.value));
+    if(invalid){
+      availabilityStatus('Enter a valid same-day time range for '+weekdays[invalid.day]+'.');
+      if(advancedAvailability)(invalid.start.value?invalid.end:invalid.start).focus();
+      return;
+    }
+    const availability=availabilityFields.filter(f=>f.enabled.checked).map(f=>({day:f.day,start:f.start.value,end:f.end.value})).sort((a,b)=>a.day-b.day);
+    availabilitySaving=true;busy=true;syncAvailabilityControls();
+    try {
+      await api('/api/transactions/availability','PUT',{availability});
+      if(!advancedAvailability)refreshQuickAvailability();
+      availabilityStatus('Weekly availability saved.');
+      try {await load();}catch(e){availabilityStatus('Weekly availability saved, but transactions could not be refreshed.');}
+    }catch(e){availabilityStatus(e.message);}
+    finally{availabilitySaving=false;busy=false;syncAvailabilityControls();}
   });
   function priceOf(input) { return Math.round(Number(input.value) * 100); }
   function button(text, fn) { const b=el('button',text); b.type='button'; b.addEventListener('click',fn); return b; }

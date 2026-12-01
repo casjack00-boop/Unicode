@@ -14,6 +14,7 @@ function setup(route, results = []) {
   const source = fs.readFileSync(path.join(__dirname,'../server/routes',route+'.js'),'utf8');
   vm.runInNewContext(source, {
     require(name) {
+    if (name === '../http-security') return require('../server/http-security');
       if (name === 'express') return { Router: () => router };
       if (name === '../requireUser') return gate;
       if (name === '../db') return {async query(sql,params) {

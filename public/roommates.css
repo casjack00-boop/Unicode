@@ -424,3 +424,15 @@ a.small-btn {
   align-items: center;
   text-decoration: none;
 }
+
+/* Keep paired fields, labels and actions usable in narrow and enlarged layouts. */
+.form :is(input, select, textarea) { min-width: 0; }
+.back { width: 44px; height: 44px; flex: none; }
+.post-toggle, .chip, .small-btn { height: auto; min-height: 44px; padding-block: 8px; white-space: normal; }
+.budget-filter input { height: 44px; }
+.form-buttons, .post-bottom { flex-wrap: wrap; }
+.form-buttons button { flex: 1 1 auto; height: auto; min-height: 46px; padding-block: 8px; }
+.poster, .post-top h3 { min-width: 0; overflow-wrap: anywhere; }
+.post-top { flex-wrap: wrap; }
+@media (max-width: 360px) { .form .two { grid-template-columns: minmax(0, 1fr); } }
+:root:is([data-text-size="large"], [data-text-size="extra"]) .form .two { grid-template-columns: minmax(0, 1fr); }

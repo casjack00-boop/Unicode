@@ -1,3 +1,4 @@
+const { safeErrorId } = require('../http-security');
 const express = require('express');
 const pool = require('../db');
 const requireUser = require('../requireUser');
@@ -10,7 +11,7 @@ const idOf = value => { const n = Number(value); if (!/^\d+$/.test(String(value)
 function fail(res, e) {
   if (safetyError(e,res)) return;
   if (e instanceof DealError) return res.status(e.status).json({error:e.message});
-  console.error('Transactions:',e); res.status(500).json({error:'Unable to complete the transaction request.'});
+  console.error('Transactions:',safeErrorId(e)); res.status(500).json({error:'Unable to complete the transaction request.'});
 }
 async function atomic(fn) {
   const client = await pool.connect();

@@ -12,10 +12,16 @@
   <script src="/pwa.js" defer></script>
 </head>
 <body><div class="app">
-  <header class="top"><div class="top-row"><a class="brand" href="/browse.html">UniMarket</a><a class="tx-header-link" href="/profile.html">Profile</a></div>
-    </header>
-  <main class="tx-main">
+  <header class="top settings-header">
+    <a class="settings-back" id="tx-back" href="/browse.html" aria-label="Back to browse" title="Back to browse">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
     <h1>Offers &amp; transactions</h1>
+    <a class="settings-help" href="/profile.html" aria-label="Profile" title="Profile">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+    </a>
+  </header>
+  <main class="tx-main">
     <p>Agree on a price, reserve an item and arrange a public meetup. Payments take place outside UniMarket. No deposits or payment guarantees.</p>
     <p id="tx-status" role="status" tabindex="-1">Loading transactions…</p>
     <a id="tx-login" href="/login.html" hidden>Log in to continue</a>
@@ -27,11 +33,29 @@
     <section id="tx-availability" class="tx-card" hidden aria-labelledby="availability-heading">
       <h2 id="availability-heading">Weekly seller availability</h2>
       <p>Optional. Your selected hours repeat weekly in Tyler (Central Time) and are shared only with participants in your open offers or reservations, excluding blocked contacts. They are not confirmed appointments.</p>
-      <details><summary>Edit weekly availability</summary><form id="tx-availability-form"><div id="tx-availability-days"></div><button type="submit" disabled>Save availability</button></form></details>
+      <details>
+        <summary>Edit weekly availability</summary>
+        <form id="tx-availability-form" novalidate>
+          <div id="tx-availability-quick" hidden>
+            <fieldset class="tx-quick-fieldset">
+              <legend>Available days</legend>
+              <div id="tx-availability-weekdays" class="tx-weekdays"></div>
+            </fieldset>
+            <div class="tx-quick-times">
+              <label for="tx-availability-from">From<input id="tx-availability-from" type="time" aria-describedby="tx-availability-hint"></label>
+              <label for="tx-availability-until">Until<input id="tx-availability-until" type="time" aria-describedby="tx-availability-hint"></label>
+            </div>
+            <p id="tx-availability-hint" class="tx-availability-hint"></p>
+          </div>
+          <button id="tx-availability-mode" type="button" aria-expanded="false" aria-controls="tx-availability-days" disabled>Advanced — individual day hours</button>
+          <div id="tx-availability-days" hidden></div>
+          <button id="tx-availability-save" type="submit" disabled>Save availability</button>
+        </form>
+      </details>
       <p id="tx-availability-status" role="status"></p>
     </section>
     <div id="tx-controls" hidden><label for="tx-filter">Show transactions</label><select id="tx-filter"><option value="open">Open offers and reservations</option><option value="completed">Completed exchanges</option><option value="all">All transactions</option></select><button id="tx-refresh" type="button">Refresh</button></div>
     <div id="tx-list"></div>
-    <p><a href="/browse.html">Back to marketplace</a> · <a href="/messages.html">Messages</a></p>
+    <p><a href="/browse.html">Marketplace</a> · <a href="/messages.html">Messages</a></p>
   </main>
 </div></body></html>

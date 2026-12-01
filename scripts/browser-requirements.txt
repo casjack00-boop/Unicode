@@ -1,0 +1,8 @@
+# Optional browser test tooling; not an application or production dependency.
+playwright==1.57.0
+# Pin the complete runtime dependency set for Python 3.10+ (CI: 3.12).
+pyee==13.0.1
+# Keep the CI pin; Python 3.15 requires the locally verified newer wheel.
+greenlet==3.5.1; python_version < "3.15"
+greenlet==3.5.6; python_version >= "3.15"
+typing-extensions==4.16.0

@@ -9,3 +9,5 @@
 .mod-overview-card p { color: var(--muted); font-size: .9rem; }
 #account-directory, #account-actions { display: grid; gap: 10px; }
 #account-directory article, #account-actions article { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 6px; overflow-wrap: anywhere; }
+
+.mod-case-list > *, #account-directory > *, #account-actions > * { min-width: 0; }

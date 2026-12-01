@@ -1,10 +1,11 @@
+const { safeErrorId } = require('../http-security');
 const express = require('express');
 const pool = require('../db');
 const requireUser = require('../requireUser');
 const { parseSearch, parsePreferences, validId } = require('../notification-rules');
 const router = express.Router();
 router.use(requireUser, (req,res,next) => { res.setHeader('Cache-Control','private, no-store'); next(); });
-const fail = (res,e) => { console.error('Notifications:',e); res.status(500).json({error:'Unable to update notifications. Try again.'}); };
+const fail = (res,e) => { console.error('Notifications:',safeErrorId(e)); res.status(500).json({error:'Unable to update notifications. Try again.'}); };
 router.get('/count', async (req,res) => {
   try { const {rows} = await pool.query('SELECT count(*)::int AS unread FROM notifications WHERE user_id=$1 AND read_at IS NULL',[req.user.id]); res.json(rows[0]); } catch(e) { fail(res,e); }
 });

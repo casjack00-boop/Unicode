@@ -11,6 +11,7 @@ function setup(results = []) {
   const auth = () => {};
   vm.runInNewContext(read('server/routes/profiles.js'), {
     require(name) {
+    if (name === '../http-security') return require('../server/http-security');
       if (name === 'express') return { Router: () => router };
       if (name === '../requireUser') return auth;
       if (name === '../db') return { async query(sql, params) { calls.push({ sql, params: Array.from(params) }); assert.ok(results.length); return results.shift(); } };

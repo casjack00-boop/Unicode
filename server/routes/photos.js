@@ -1,3 +1,4 @@
+const { safeErrorId } = require('../http-security');
 /**
  * =====================================================================
  *  server/routes/photos.js  --  Dev 4: Photo uploads
@@ -11,10 +12,9 @@
  * HOW IT WORKS
  *   1. Seller picks photos on the Post page; the page sends them as form data.
  *   2. We check they're logged in and own the listing (before touching the files).
- *   3. multer saves each image in /uploads with a RANDOM name (the uploaded
- *      filename is never used).
- *   4. We re-check the real file contents, then store each photo's URL in the
- *      listing_photos table.
+ *   3. multer receives bounded image buffers; the originals never reach disk.
+ *   4. Decode, resize and re-encode each photo to WebP, then save using a random
+ *      filename and store its URL in the listing_photos table.
  *   5. Item Details / Browse read those URLs back and show the images.
  *
  * SECURITY RULES (from the task)
@@ -40,7 +40,6 @@
 
 const express = require('express');
 const multer = require('multer');
-const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -63,6 +62,11 @@ const router = express.Router();
  */
 const db = require('../db');
 const { storePhotoBatch } = require('../photo-storage');
+const { validId } = require('../safety-rules');
+const { MAX_FILE_SIZE, MIME_FORMATS, normalisePhoto, uploadSlots, savePhotoBatch } = require('../photo-validation');
+const sharp = require('sharp');
+const { parsePhotoEdit, editPhotoBatch, photoIsReferenced, cleanRemovedPhotos } = require('../photo-edit');
+const acquireUploadSlot = uploadSlots(2);
 
 /**
  * (FILL-IN 2: LOGGED-IN USER)
@@ -141,82 +145,19 @@ const UPLOAD_DIR = process.env.UNIMARKET_UPLOAD_DIR
 const PHOTO_URL_PREFIX = '/api/listings/photo-files';
 
 const MAX_PHOTOS_PER_LISTING = 3;
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
-
-// Allowed types: browser-reported MIME type -> the extension WE choose.
-// Since we pick the extension, the user's filename is never trusted or used.
-const ALLOWED_TYPES = {
-  'image/jpeg': '.jpg',
-  'image/png': '.png',
-  'image/webp': '.webp',
-};
-
-// A saved filename is always: random UUID + one of our three extensions.
-const SAFE_FILENAME = /^[0-9a-f-]{36}\.(jpg|png|webp)$/;
-
+// Legacy photos retain their extensions; newly uploaded photos are all WebP.
+const SAFE_FILENAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/;
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-
-/* ---------------------------------------------------------------------
- *  MULTER (the library that receives file uploads)
- * ------------------------------------------------------------------- */
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, UPLOAD_DIR),
-  // Random name + our own extension, e.g. "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d.jpg".
-  // file.originalname is deliberately never used.
-  filename: (req, file, cb) => {
-    cb(null, crypto.randomUUID() + ALLOWED_TYPES[file.mimetype]);
-  },
-});
-
-const receivePhotos = multer({
-  storage,
-  limits: {
-    fileSize: MAX_FILE_SIZE_BYTES,  // any file over 5 MB is rejected
-    files: MAX_PHOTOS_PER_LISTING,  // more than 3 files in one request is rejected
-  },
-  // First check on type (trusts the browser's report; real contents are checked later).
+// The edit endpoint also accepts one bounded JSON manifest of existing photo IDs.
+const photoReceiver = editing => multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_FILE_SIZE, files: MAX_PHOTOS_PER_LISTING, fields: editing ? 1 : 0, fieldSize: 512, parts: MAX_PHOTOS_PER_LISTING + 2 },
   fileFilter: (req, file, cb) => {
-    if (ALLOWED_TYPES[file.mimetype]) return cb(null, true);
+    if (MIME_FORMATS.has(file.mimetype)) return cb(null, true);
     cb(new Error('INVALID_TYPE'));
   },
-}).array('photos', MAX_PHOTOS_PER_LISTING); // form field name must be "photos"
-
-
-/* ---------------------------------------------------------------------
- *  HELPERS
- * ------------------------------------------------------------------- */
-
-/**
- * Second check on type. The browser's reported type can be faked, so read the
- * file's first bytes, which reveal the real format:
- *   JPEG: FF D8 FF      PNG: 89 50 4E 47 0D 0A 1A 0A      WEBP: "RIFF" ... "WEBP" at byte 8
- */
-async function hasValidImageContents(filePath) {
-  const handle = await fs.promises.open(filePath, 'r');
-  try {
-    const buf = Buffer.alloc(12);
-    await handle.read(buf, 0, 12, 0);
-
-    const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
-    const isPng = buf
-      .subarray(0, 8)
-      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-    const isWebp =
-      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-      buf.subarray(8, 12).toString('ascii') === 'WEBP';
-
-    return isJpeg || isPng || isWebp;
-  } finally {
-    await handle.close();
-  }
-}
-
-/** Delete just-uploaded files from disk (used when a request gets rejected). */
-function deleteFiles(files = []) {
-  files.forEach((f) => fs.unlink(f.path, () => {}));
-}
+}).array('photos', MAX_PHOTOS_PER_LISTING);
 
 
 /* ---------------------------------------------------------------------
@@ -236,8 +177,8 @@ function requireLogin(req, res, next) {
 
 async function requireListingOwner(req, res, next) {
   try {
-    const listingId = Number(req.params.id);
-    if (!Number.isInteger(listingId)) {
+    const listingId = validId(req.params.id);
+    if (!listingId) {
       return res.status(400).json({ error: 'Invalid listing id.' });
     }
 
@@ -253,7 +194,7 @@ async function requireListingOwner(req, res, next) {
     req.listing = listing;
     next();
   } catch (err) {
-    console.error('Ownership check failed:', err);
+    console.error('Ownership check failed:', safeErrorId(err));
     res.status(500).json({ error: 'Something went wrong.' });
   }
 }
@@ -269,7 +210,7 @@ async function requireRoomForPhotos(req, res, next) {
     req.existingPhotoCount = existing;
     next();
   } catch (err) {
-    console.error('Photo count failed:', err);
+    console.error('Photo count failed:', safeErrorId(err));
     res.status(500).json({ error: 'Something went wrong.' });
   }
 }
@@ -281,69 +222,63 @@ async function requireRoomForPhotos(req, res, next) {
  *  Success: 201 { ok: true, photos: [{ id, url }] }
  *  Failure: 4xx/5xx { error: "message the page can show" }
  * ------------------------------------------------------------------- */
-router.post(
-  '/:id/photos',
-  requireUser,
-  requireLogin,
-  requireListingOwner,
-  requireRoomForPhotos,
-  (req, res) => {
-    // Run multer manually so its errors become friendly messages.
-    receivePhotos(req, res, async (err) => {
-      if (err) {
-        // (multer removes any partial uploads itself when it errors)
-        if (err.code === 'LIMIT_FILE_SIZE') {
-          return res.status(400).json({ error: 'Each photo must be 5 MB or smaller.' });
-        }
-        if (err.code === 'LIMIT_UNEXPECTED_FILE' || err.code === 'LIMIT_FILE_COUNT') {
-          return res
-            .status(400)
-            .json({ error: `You can upload at most ${MAX_PHOTOS_PER_LISTING} photos.` });
-        }
-        if (err.message === 'INVALID_TYPE') {
-          return res.status(400).json({ error: 'Only JPG, PNG, or WEBP images are allowed.' });
-        }
-        console.error('Upload error:', err);
-        return res.status(500).json({ error: 'Upload failed.' });
-      }
-
-      const files = req.files || [];
-      if (files.length === 0) {
-        return res.status(400).json({ error: 'No photos were uploaded.' });
-      }
-
-      try {
-        // Cap check again, now counting THIS upload (2 existing + 2 new = 4 -> rejected).
-        if (req.existingPhotoCount + files.length > MAX_PHOTOS_PER_LISTING) {
-          deleteFiles(files);
-          return res.status(400).json({
-            error: `A listing can have at most ${MAX_PHOTOS_PER_LISTING} photos (it already has ${req.existingPhotoCount}).`,
-          });
-        }
-
-        // Confirm every file really is a JPG/PNG/WEBP.
-        for (const file of files) {
-          if (!(await hasValidImageContents(file.path))) {
-            deleteFiles(files);
-            return res.status(400).json({ error: 'Only JPG, PNG, or WEBP images are allowed.' });
+function receivePhotoBatch(editing = false) {
+  const receivePhotos = photoReceiver(editing);
+  return (req, res) => {
+    const release = acquireUploadSlot();
+    if (!release) {
+      res.setHeader('Retry-After', '5');
+      return res.status(429).json({ error: 'Photo uploads are busy. Please try again in a few seconds.' });
+    }
+    let processing = false, abandoned = false;
+    const onClose = () => {
+      if (!processing) { abandoned = true; release(); }
+    };
+    res.once('close', onClose);
+    try {
+      receivePhotos(req, res, async (err) => {
+        processing = true;
+        res.removeListener('close', onClose);
+        try {
+          if (abandoned || req.aborted || res.destroyed) return;
+          if (err) {
+            if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'Each photo must be 5 MB or smaller.' });
+            if (err.code === 'LIMIT_UNEXPECTED_FILE' || err.code === 'LIMIT_FILE_COUNT') return res.status(400).json({ error: `You can upload at most ${MAX_PHOTOS_PER_LISTING} photos.` });
+            if (err.message === 'INVALID_TYPE') return res.status(400).json({ error: 'Only JPG, PNG, or WEBP images are allowed.' });
+            if (err instanceof multer.MulterError || /multipart|boundary|unexpected end/i.test(err.message || '')) return res.status(400).json({ error: 'Invalid photo upload. Please try again.' });
+            console.error('Upload error:', err.code || 'unknown');
+            return res.status(500).json({ error: 'Upload failed.' });
           }
-        }
-
-        // Recheck capacity and ownership under a listing lock, then save atomically.
-        const saved = await storePhotoBatch(db, req.listing.id, req.userId,
-          files.map(file => `${PHOTO_URL_PREFIX}/${file.filename}`), MAX_PHOTOS_PER_LISTING);
-
-        return res.status(201).json({ ok: true, photos: saved });
-      } catch (dbErr) {
-        deleteFiles(files); // no partially committed photo rows
-        if (dbErr.status === 400 || dbErr.status === 403) return res.status(dbErr.status).json({ error: dbErr.message });
-        console.error('Saving photos failed:', dbErr);
-        return res.status(500).json({ error: 'Could not save photos.' });
-      }
-    });
-  }
-);
-
+          const files = req.files || [];
+          const manifest = editing ? parsePhotoEdit(req.body?.manifest, files.length) : null;
+          if (!editing && !files.length) return res.status(400).json({ error: 'No photos were uploaded.' });
+          if (!editing && req.existingPhotoCount + files.length > MAX_PHOTOS_PER_LISTING) return res.status(400).json({ error: `A listing can have at most ${MAX_PHOTOS_PER_LISTING} photos (it already has ${req.existingPhotoCount}).` });
+          const saved = await savePhotoBatch({
+            files, directory: UPLOAD_DIR, prefix: PHOTO_URL_PREFIX,
+            normalise: (buffer, mime) => normalisePhoto(buffer, mime, sharp),
+            store: urls => editing ? editPhotoBatch(db, req.listing.id, req.userId, manifest, urls)
+              : storePhotoBatch(db, req.listing.id, req.userId, urls, MAX_PHOTOS_PER_LISTING),
+          });
+          if (editing) {
+            await cleanRemovedPhotos(db, UPLOAD_DIR, saved.removed);
+            if (!res.destroyed) return res.json({ ok: true, photos: saved.photos });
+          } else if (!res.destroyed) return res.status(201).json({ ok: true, photos: saved });
+        } catch (error) {
+          if (res.destroyed) return;
+          if ([400, 403, 409].includes(error.status)) return res.status(error.status).json({ error: error.message });
+          console.error('Saving photos failed:', error.code || 'unknown');
+          return res.status(500).json({ error: 'Could not save photos.' });
+        } finally { release(); }
+      });
+    } catch (err) {
+      res.removeListener('close', onClose);
+      release();
+      return res.status(500).json({ error: 'Upload failed.' });
+    }
+  };
+}
+router.post('/:id/photos', requireUser, requireLogin, requireListingOwner, requireRoomForPhotos, receivePhotoBatch());
+router.put('/:id/photos', requireUser, requireLogin, requireListingOwner, receivePhotoBatch(true));
 
 /* ---------------------------------------------------------------------
  *  GET /api/listings/:id/photos   (read; public so anyone can browse)
@@ -351,14 +286,14 @@ router.post(
  * ------------------------------------------------------------------- */
 router.get('/:id/photos', async (req, res) => {
   try {
-    const listingId = Number(req.params.id);
-    if (!Number.isInteger(listingId)) {
+    const listingId = validId(req.params.id);
+    if (!listingId) {
       return res.status(400).json({ error: 'Invalid listing id.' });
     }
     const photos = await getPhotos(listingId);
     res.json({ photos });
   } catch (err) {
-    console.error('Fetching photos failed:', err);
+    console.error('Fetching photos failed:', safeErrorId(err));
     res.status(500).json({ error: 'Could not load photos.' });
   }
 });
@@ -369,16 +304,26 @@ router.get('/:id/photos', async (req, res) => {
  *  Only names that look exactly like our generated ones are allowed, so
  *  nobody can request other files on the server (e.g. "../.env").
  * ------------------------------------------------------------------- */
-router.get('/photo-files/:name', (req, res) => {
+router.get('/photo-files/:name', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   if (!SAFE_FILENAME.test(req.params.name)) {
     return res.status(404).json({ error: 'Photo not found.' });
+  }
+  try {
+    if (!(await photoIsReferenced(db, `${PHOTO_URL_PREFIX}/${req.params.name}`))) return res.status(404).json({ error: 'Photo not found.' });
+  } catch (error) {
+    console.error('Photo reference check failed:', error.code || 'unknown');
+    return res.status(503).json({ error: 'Photo temporarily unavailable.' });
   }
   res.sendFile(
     path.join(UPLOAD_DIR, req.params.name),
     {
+      cacheControl: false,
       headers: {
-        'X-Content-Type-Options': 'nosniff', // browser must treat it as an image, nothing else
-        'Cache-Control': 'public, max-age=31536000, immutable', // random names never change
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+        'Content-Type': ({ jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' })[path.extname(req.params.name).slice(1)],
+        'Cache-Control': 'no-store', // removed uploads must not remain cacheable
       },
     },
     (err) => {

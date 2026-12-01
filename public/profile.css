@@ -54,3 +54,9 @@
 #profile-moderation-form { display: grid; gap: 8px; }
 #profile-moderation-reason { width: 100%; min-height: 84px; padding: 8px 12px; border: 1.5px solid var(--chip-line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; resize: vertical; }
 #profile-moderation-submit[data-action="suspend"] { background: var(--error); border-color: var(--error); color: #fff; }
+
+/* Keep the two rating columns; wrap their contents instead of clipping them. */
+.profile-review-count { max-width: 100%; overflow-wrap: anywhere; }
+.profile-stars { max-width: 100%; overflow-wrap: anywhere; }
+#edit-form, #profile-moderation-form, #edit-form :is(input, select, textarea) { min-width: 0; }
+.profile-link { gap: 8px; min-height: 44px; }

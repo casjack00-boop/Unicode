@@ -1,3 +1,4 @@
+const { safeErrorId } = require('../http-security');
 const express = require('express');
 const requireUser = require('../requireUser');
 const router = express.Router();
@@ -50,7 +51,7 @@ router.get('/isbn/:isbn', requireUser, async (req, res) => {
     cache.set(isbn, { book, expires: Date.now() + TTL });
     return res.json(book);
   } catch (error) {
-    console.error('ISBN lookup error:', error.message);
+    console.error('ISBN lookup error:', safeErrorId(error));
     return res.status(503).json({ error: 'Book lookup is temporarily unavailable. You can enter the details manually.' });
   }
 });

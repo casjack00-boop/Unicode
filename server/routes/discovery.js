@@ -1,3 +1,4 @@
+const { safeErrorId } = require('../http-security');
 const express = require('express');
 const pool = require('../db');
 const requireUser = require('../requireUser');
@@ -8,7 +9,7 @@ const validId = value => /^\d+$/.test(String(value)) && Number(value) > 0 && Num
 const fields = `l.id, l.title, l.price_cents, l.category, l.condition, l.status,
   (SELECT url FROM listing_photos WHERE listing_id = l.id ORDER BY position LIMIT 1) AS photo_url`;
 const fail = (res, error) => {
-  console.error('Discovery:', error);
+  console.error('Discovery:', safeErrorId(error));
   res.status(500).json({ error: 'Unable to complete this request. Please try again.' });
 };
 

@@ -5,7 +5,11 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:browser": "python scripts/browser-smoke.py --static-only",
+    "test:browser:flows": "python scripts/browser-smoke.py",
+    "check:syntax": "node scripts/check-syntax.js",
+    "audit:security": "npm audit --package-lock-only --audit-level=moderate --include=prod --include=dev --include=optional --include=peer --ignore-scripts --registry=https://registry.npmjs.org --fetch-retries=1 --fetch-timeout=30000"
   },
   "repository": {
     "type": "git",
@@ -19,6 +23,9 @@
     "url": "https://github.com/casjack00-boop/Unicode/issues"
   },
   "homepage": "https://github.com/casjack00-boop/Unicode#readme",
+  "engines": {
+    "node": "^22.0.0 || ^24.0.0 || ^26.0.0"
+  },
   "dependencies": {
     "@ericblade/quagga2": "1.13.0",
     "cookie-parser": "^1.4.7",
@@ -26,6 +33,7 @@
     "express": "^5.3.0",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.1",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "sharp": "0.35.6"
   }
 }

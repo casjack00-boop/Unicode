@@ -11,12 +11,20 @@
   --line: #E1E5EE;
   --bg: #F5F7FB;
   --photo-bg: #E4E9F2;
+  --item-safe-top: env(safe-area-inset-top, 0px);
+  --item-safe-right: env(safe-area-inset-right, 0px);
+  --item-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --item-safe-left: env(safe-area-inset-left, 0px);
+  --item-action-control: 52px;
+  --item-action-top: 12px;
+  --item-action-bottom: 20px;
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
+  padding-inline: var(--item-safe-left) var(--item-safe-right);
   background: var(--canvas);
   color: var(--ink);
   font-family: 'Source Sans 3', system-ui, sans-serif;
@@ -25,6 +33,8 @@ body {
 .app {
   max-width: 480px;
   min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: var(--item-safe-top);
   margin: 0 auto;
   background: var(--bg);
 }
@@ -33,7 +43,7 @@ body {
 .status.error { color: var(--error); font-weight: 600; }
 .status[hidden], .item[hidden] { display: none; }
 
-.item { padding-bottom: 84px; } /* room for the sticky bar */
+.item { padding-bottom: calc(var(--item-action-control) + var(--item-action-top) + var(--item-action-bottom) + 1px + var(--item-safe-bottom)); } /* room for the sticky bar */
 
 /* ---------- Photo ---------- */
 .photo {
@@ -107,14 +117,15 @@ body {
 
 /* ---------- Sticky bottom bar ---------- */
 .actions {
-  position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
-  width: 100%; max-width: 480px;
-  padding: 12px 16px 20px;
+  position: fixed; bottom: 0; left: calc((100% + var(--item-safe-left) - var(--item-safe-right)) / 2); transform: translateX(-50%);
+  z-index: 10;
+  width: calc(100% - var(--item-safe-left) - var(--item-safe-right)); max-width: 480px;
+  padding: var(--item-action-top) 16px calc(var(--item-action-bottom) + var(--item-safe-bottom));
   display: flex; gap: 10px;
   background: var(--surface); border-top: 1px solid var(--line);
 }
 .save {
-  width: 52px; height: 52px; flex-shrink: 0;
+  width: var(--item-action-control); height: var(--item-action-control); flex-shrink: 0;
   border-radius: 10px; border: 1.5px solid var(--field);
   background: var(--surface);
   display: flex; align-items: center; justify-content: center;
@@ -122,7 +133,7 @@ body {
 }
 .save[aria-pressed="true"] svg { fill: var(--orange); }
 .message {
-  flex: 1; height: 52px; border-radius: 10px; border: none;
+  flex: 1; min-width: 0; height: var(--item-action-control); border-radius: 10px; border: none;
   background: var(--navy); color: #FFFFFF;
   font-family: inherit; font-weight: 600; font-size: 1.0625rem;
   display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -260,3 +271,18 @@ a:focus-visible, button:focus-visible {
 .save { color: var(--link); }
 .save[aria-pressed="true"] svg { fill: currentColor; }
 .dimension-line { overflow-wrap: anywhere; }
+
+/* Owner-only menu, above the photo gallery and its navigation controls. */
+.listing-owner-menu { position: absolute; top: 16px; right: 16px; z-index: 3; }
+.listing-owner-menu summary { width: 44px; height: 44px; margin-left: auto; border-radius: 50%; background: var(--surface); color: var(--ink); display: grid; place-items: center; list-style: none; cursor: pointer; box-shadow: 0 1px 4px rgba(20,33,61,.2); }
+.listing-owner-menu summary::-webkit-details-marker { display: none; }
+.listing-owner-options { margin-top: 6px; min-width: 160px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 3px 12px rgba(20,33,61,.2); overflow: hidden; }
+.listing-owner-options a { display: block; color: var(--ink); padding: 12px 16px; text-decoration: none; }
+.listing-owner-options a:hover, .listing-owner-options a:focus-visible { background: var(--photo-bg); }
+
+/* Short landscape viewports need less preview height; the full viewer remains available. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .photo { height: clamp(160px, 55vh, 300px); height: clamp(160px, 55dvh, 300px); }
+}
+
+.status-retry { display: block; margin: 16px auto 0; min-height: 44px; padding: 8px 16px; font: inherit; color: var(--link); background: var(--surface); border: 1px solid currentColor; border-radius: 8px; }

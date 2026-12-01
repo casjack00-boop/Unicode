@@ -1,0 +1,45 @@
+/* Listing photos: the photograph itself is the only viewer-opening control. */
+.gallery-preview { display: block; width: 100%; height: 100%; border: 0; padding: 0; background: transparent; cursor: zoom-in; touch-action: pan-y pinch-zoom; }
+.gallery-preview:focus-visible { outline-offset: -4px !important; }
+.gallery-preview img, .gallery-full { user-select: none; -webkit-user-drag: none; }
+.photo .back, .photo .photo-count { z-index: 2; }
+.gallery-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 56px; height: 76px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: #fff; cursor: pointer; touch-action: manipulation; }
+.gallery-arrow-left { left: 0; }
+.gallery-arrow-right { right: 0; }
+.gallery-glyph { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(0,0,0,.72); color: #fff; font: 32px/1 system-ui,sans-serif; }
+@media (hover: hover) and (pointer: fine) {
+  .gallery-arrow .gallery-glyph { opacity: 0; transition: opacity .15s; }
+  .gallery-arrow:hover .gallery-glyph, .gallery-arrow:focus-visible .gallery-glyph { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .gallery-arrow .gallery-glyph { transition: none; } }
+html.gallery-open { overflow: hidden; }
+.gallery-dialog { position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; padding-inline: var(--item-safe-left, 0px) var(--item-safe-right, 0px); background: #101010; color: #fff; overflow: hidden; }
+.gallery-dialog[open] { display: grid; grid-template-rows: auto minmax(0,1fr) auto; }
+.gallery-dialog::backdrop { background: #101010; }
+.gallery-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(8px,var(--item-safe-top, 0px)) 16px 8px; }
+.gallery-close { flex: 0 0 44px; width: 44px; height: 44px; border: 0; background: transparent; padding: 0; cursor: pointer; border-radius: 50%; }
+.gallery-viewport { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.gallery-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: none; user-select: none; }
+.gallery-stage.is-zoomed { cursor: grab; }
+.gallery-stage.is-zoomed:active { cursor: grabbing; }
+.gallery-full { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; transform-origin: center; pointer-events: none; }
+.gallery-hint { margin: 0; padding: 8px 16px max(12px,var(--item-safe-bottom, 0px)); text-align: center; color: #ddd; font-size: .875rem; }
+
+.gallery-host { position: relative; }
+.gallery-card-count { position: absolute; bottom: 4px; right: 4px; padding: 4px 8px; border: 0; border-radius: 12px; background: rgba(0,0,0,.72); color: #fff; font: inherit; cursor: pointer; }
+.card-photo .gallery-arrow { width: 44px; height: 52px; }
+.card-photo .gallery-glyph { width: 36px; height: 36px; font-size: 28px; }
+.gallery-card-placeholder { display: flex; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: inherit; text-decoration: none; }
+
+/* Full-image viewer: no permanently visible arrows or invisible touch hit targets.
+   Pointer movement reveals the appropriate side; keyboard focus remains visible. */
+.gallery-dialog .gallery-arrow { pointer-events: none; }
+.gallery-dialog .gallery-arrow .gallery-glyph { opacity: 0; }
+.gallery-dialog .gallery-arrow:focus-visible .gallery-glyph { opacity: 1; }
+.gallery-dialog .gallery-arrow:focus-visible { pointer-events: auto; }
+@media (any-hover: hover) and (any-pointer: fine) {
+  .gallery-viewport[data-edge="left"] .gallery-arrow-left,
+  .gallery-viewport[data-edge="right"] .gallery-arrow-right { pointer-events: auto; }
+  .gallery-viewport[data-edge="left"] .gallery-arrow-left .gallery-glyph,
+  .gallery-viewport[data-edge="right"] .gallery-arrow-right .gallery-glyph { opacity: 1; }
+}

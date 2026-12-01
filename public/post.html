@@ -15,6 +15,7 @@
   <script src="/vendor/quagga.min.js" defer></script>
   <script src="/isbn-scanner.js" defer></script>
   <script src="/discovery.js" defer></script>
+  <script src="/photo-gallery.js" defer></script>
   <script src="/seller-tools.js" defer></script>
   <link rel="stylesheet" href="/seller-tools.css">
   <link rel="stylesheet" href="/accessibility.css">
@@ -27,14 +28,14 @@
   <script src="/pwa.js" defer></script>
 </head>
 <body>
-  <div class="app">
+  <div class="app post-editor">
 
     <!-- Top bar: close (X) + title -->
     <header class="bar">
-      <a href="/browse.html" class="icon-btn" aria-label="Cancel">
+      <a href="/browse.html" id="post-cancel" class="icon-btn" aria-label="Cancel">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#002D72" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
       </a>
-      <h1>Sell an item</h1>
+      <h1 id="post-heading">Sell an item</h1>
       <a href="/my-listings.html" class="bar-link">My listings</a>
     </header>
 
@@ -45,15 +46,19 @@
 
     <main>
     <form id="postForm" class="form" novalidate inert>
-      <section class="seller-panel" aria-labelledby="draft-heading">
+      <section id="draft-panel" class="seller-panel" aria-labelledby="draft-heading">
         <h2 id="draft-heading">Listing draft</h2>
         <p>Text and measurements are saved on this browser for your account. Photos must be selected again after reopening.</p>
         <p id="draft-status" role="status">Checking your account…</p>
-        <button type="button" id="discard-draft" class="seller-button" disabled>Discard draft</button>
+        <button type="button" id="discard-draft" class="seller-button danger" disabled>Discard draft</button>
       </section>
 
+      <section id="edit-notice" class="seller-panel" hidden>
+        <p id="edit-status" role="status">Loading your listing…</p>
+        <p>Changes update the existing listing. Remove unwanted photos with × and add replacements. Photo changes take effect when saved; existing offer terms are kept.</p>
+      </section>
       <!-- Photos -->
-      <div class="field">
+      <div id="new-photo-panel" class="field">
         <span class="label">Photos <span class="hint">(up to 3)</span></span>
         <div class="photos" id="photoSlots">
           <button type="button" class="add-photo" id="initialAddPhoto">

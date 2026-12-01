@@ -8,3 +8,7 @@
 .settings-disclosure[open] > summary::after { transform: rotate(225deg); margin-bottom: 0; }
 .settings-chevron { transform: rotate(-45deg); margin-bottom: 0; }
 .settings-disclosure-body { display: grid; gap: 10px; padding: 12px 16px 16px; border-top: 1px solid var(--line); min-width: 0; }
+
+/* Nested disclosures must not grow wider than their parent when populated. */
+.settings-disclosure-body > *, .settings-disclosure-body form { min-width: 0; }
+.settings-disclosure > summary::after, .settings-chevron { flex-shrink: 0; }

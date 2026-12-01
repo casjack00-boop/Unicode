@@ -17,8 +17,13 @@
     for(const item of listings){
       const card=el('article',null,'discovery-card');
       const link=el('a',item.title);link.href='/item.html?id='+encodeURIComponent(item.id);
-      if(item.photo_url){const img=el('img');img.src=item.photo_url;img.alt='';img.loading='lazy';img.onerror=()=>img.remove();card.append(img);}
-      card.append(link,el('strong',price(item.price_cents)),el('p',[item.condition?.replaceAll('_',' '),item.department,item.course_number].filter(Boolean).join(' · ')));
+      const photo=el('a',null,'discovery-photo');photo.href=link.href;photo.setAttribute('aria-label','View listing: '+item.title);
+      const showPlaceholder=()=>photo.replaceChildren(el('span','No photo','listing-photo-placeholder'));
+      if(item.photo_url){
+        const img=el('img');img.alt='';img.loading='lazy';img.onerror=showPlaceholder;img.src=item.photo_url;photo.append(img);
+      }else showPlaceholder();
+      card.append(photo);
+      card.append(link,el('strong',price(item.price_cents)),el('p',[({new:'New',like_new:'Like new',good:'Good',fair:'Fair'})[item.condition] || item.condition?.replaceAll('_',' '),item.department,item.course_number].filter(Boolean).join(' · ')));
       if(item.saves!=null)card.append(el('p',`${item.saves} recent ${item.saves===1?'save':'saves'}`));
       container.append(card);
     }
@@ -52,7 +57,7 @@
   async function initPage(){
     const status=$('academic-status');
     try{await api('/preferences');$('academic-content').hidden=false;status.textContent='';}
-    catch(error){status.textContent=error.status===401?'Sign in to access student discovery.':error.message;if(error.status===401){const link=el('a','Sign in','discovery-link');link.href='/login.html';status.append(' ',link);}return;}
+    catch(error){status.textContent=error.status===401?'Log in to access student discovery.':error.message;if(error.status===401){const link=el('a','Log in','discovery-link');link.href='/login.html';status.append(' ',link);}return;}
     const form=$('request-form');form.addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(form);const submit=form.querySelector('button');submit.disabled=true;
       try{await api('/requests','POST',{title:f.get('title'),isbn:f.get('isbn'),department:f.get('department'),course:f.get('course'),notes:f.get('notes'),max_price_cents:f.get('budget')===''?null:Math.round(Number(f.get('budget'))*100)});
         form.reset();$('request-status').textContent='Request posted.';await loadRequests();}

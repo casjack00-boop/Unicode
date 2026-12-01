@@ -38,11 +38,12 @@ a { color: var(--link); }
 
 /* ---------- Top bar ---------- */
 .bar {
-  height: 64px;
-  padding: 0 12px;
-  display: flex;
+  min-height: 64px;
+  padding: 8px 12px;
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) minmax(0, 2fr) minmax(44px, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   position: sticky;
@@ -51,7 +52,9 @@ a { color: var(--link); }
 }
 .bar h1 {
   margin: 0;
-  flex: 1;
+  grid-column: 2;
+  min-width: 0;
+  text-align: center;
   font-family: Archivo, sans-serif;
   font-weight: 800;
   font-size: 1.25rem;
@@ -62,7 +65,7 @@ a { color: var(--link); }
   border-radius: 22px;
 }
 .icon-btn:hover { background: var(--bg); }
-.bar-link { font-weight: 600; font-size: 0.9375rem; padding: 8px; text-decoration: none; }
+.bar-link { grid-column: 3; justify-self: end; min-height: 44px; display: flex; align-items: center; text-align: right; min-width: 0; font-weight: 600; font-size: 0.9375rem; padding: 4px; text-decoration: none; }
 
 .notice {
   margin: 16px 20px 0;
@@ -215,3 +218,27 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--n
 .empty { text-align: center; color: var(--muted); padding: 30px 0; }
 
 a:focus-visible, button:focus-visible, label:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+
+/* Keep the editor footer in flow so multiline feedback reserves its full height. */
+.post-editor {
+  min-height: 100dvh;
+  padding-bottom: 0;
+}
+.post-editor .actions {
+  position: sticky;
+  left: auto;
+  transform: none;
+  z-index: 3;
+  padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+.post-editor .thumb button { width: 44px; height: 44px; border-radius: 50%; }
+.post-editor .field :is(input, select, textarea) { min-width: 0; }
+.post-editor .chip { height: auto; min-height: 44px; padding-block: 8px; }
+@media (max-width: 360px) {
+  .post-editor .form { padding-inline: 14px; }
+  .post-editor .two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 500px) {
+  .post-editor .bar { position: static; }
+  .post-editor .actions { position: static; }
+}

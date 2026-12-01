@@ -18,6 +18,9 @@ const housingFilter = document.getElementById('housingFilter');
 let category = 'all';
 let requestNumber = 0;
 let searchTimer;
+let listingRequest;
+const retryListings = document.getElementById('retryListings');
+const priceError = document.getElementById('price-error');
 
 const labels = {
   new: 'New',
@@ -45,7 +48,6 @@ function formatPrice(cents) {
   return '$' + (Number.isInteger(dollars) ? dollars : dollars.toFixed(2));
 }
 
-const photoIcon = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5A6478" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="M21 16l-5-5-9 9"></path></svg>';
 
 function renderListings(listings) {
   results.replaceChildren();
@@ -58,24 +60,30 @@ function renderListings(listings) {
   const saveControls = [];
   listings.forEach(item => {
     const wrapper = createElement('article', 'listing-tile');
-    const card = createElement('a', 'card');
-    card.href = `/item.html?id=${encodeURIComponent(item.id)}`;
+    const card = createElement('div', 'card');
+    const itemUrl = `/item.html?id=${encodeURIComponent(item.id)}`;
 
-    // Photo (or the "Photo" placeholder from the design)
-    const photo = createElement('div', 'card-photo');
-    if (item.photo_url) {
-      const img = document.createElement('img');
-      img.src = item.photo_url;
-      img.alt = item.title;
-      img.onerror = () => { photo.innerHTML = photoIcon; };
+    // Browse shows one cover image. Only the item page mounts an interactive gallery.
+    const photo = createElement('a', 'card-photo');
+    photo.href = itemUrl;
+    photo.setAttribute('aria-label', 'View listing: ' + item.title);
+    const sources = window.UniMarketPhotoGallery.photoSources(item.photo_urls, item.photo_url);
+    const showPlaceholder = () => photo.replaceChildren(createElement('span', 'listing-photo-placeholder', 'No photo'));
+    if (sources.length) {
+      const img = createElement('img');
+      img.src = sources[0].url;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.addEventListener('error', showPlaceholder, { once: true });
       photo.appendChild(img);
     } else {
-      photo.innerHTML = photoIcon; // fixed icon, no user text
-      photo.appendChild(createElement('span', null, 'Photo'));
+      showPlaceholder();
     }
 
     // Price, title, and one small details line
-    const body = createElement('div', 'card-body');
+    const body = createElement('a', 'card-body');
+    body.href = itemUrl;
+    body.setAttribute('aria-label', 'View listing: ' + item.title);
     body.appendChild(createElement('span', 'card-price', formatPrice(item.price_cents)));
     body.appendChild(createElement('span', 'card-title', item.title));
 
@@ -102,44 +110,82 @@ function renderListings(listings) {
   window.UniMarketDiscovery?.initBrowse(saveControls);
 }
 
+// Match the API's decimal syntax and upper bound; blank and zero are valid.
+function validatePrices() {
+  const valid = field => !field.validity?.badInput && (field.value === '' ||
+    (/^\d+(?:\.\d{1,2})?$/.test(field.value) && Number(field.value) <= 10000));
+  let minInvalid = !valid(minPrice), maxInvalid = !valid(maxPrice);
+  let message = minInvalid || maxInvalid ? 'Enter a price from $0 to $10,000 with up to two decimal places.' : '';
+  if (!message && minPrice.value !== '' && maxPrice.value !== '' && Number(minPrice.value) > Number(maxPrice.value)) {
+    minInvalid = maxInvalid = true;
+    message = 'Minimum price cannot exceed maximum price.';
+  }
+  minPrice.setAttribute('aria-invalid', String(minInvalid));
+  maxPrice.setAttribute('aria-invalid', String(maxInvalid));
+  priceError.textContent = message;
+  priceError.hidden = !message;
+  return !message;
+}
+
+function invalidateSearch() {
+  requestNumber++;
+  listingRequest?.abort();
+  listingRequest = undefined;
+}
+
 async function loadListings() {
-  const currentRequest = ++requestNumber;
+  clearTimeout(searchTimer);
+  invalidateSearch();
+  const currentRequest = requestNumber;
+  retryListings.hidden = true;
+  errorMessage.hidden = true;
+  if (!validatePrices()) {
+    count.textContent = 'Check price filters';
+    results.replaceChildren();
+    results.setAttribute('aria-busy', 'false');
+    window.UniMarketDiscovery?.showPersonalRecommendations(false);
+    return;
+  }
   const params = new URLSearchParams({
     search: searchInput.value.trim(),
     category,
     sort: sortSelect.value
   });
-
   if (category === 'textbooks') {
     if (department.value) params.set('department', department.value);
     if (course.value) params.set('course', course.value);
     if (edition.value) params.set('edition', edition.value);
   }
-
   if (conditionFilter.value) params.set('condition', conditionFilter.value);
   if (housingFilter.value) params.set('housing', housingFilter.value);
   if (minPrice.value) params.set('minPrice', minPrice.value);
   if (maxPrice.value) params.set('maxPrice', maxPrice.value);
-
   window.UniMarketDiscovery?.showPersonalRecommendations(category === 'all' && sortSelect.value === 'recommended' &&
     !searchInput.value.trim() && !conditionFilter.value && !housingFilter.value && !minPrice.value && !maxPrice.value);
   count.textContent = 'Loading...';
-  errorMessage.hidden = true;
-
+  results.setAttribute('aria-busy', 'true');
+  results.replaceChildren();
+  const controller = new AbortController();
+  listingRequest = controller;
   try {
-    const response = await fetch(`/api/listings?${params}`);
+    const response = await fetch(`/api/listings?${params}`, { signal: controller.signal });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Could not load listings');
+    if (!response.ok || !Array.isArray(data)) throw new Error('Search unavailable');
     if (currentRequest !== requestNumber) return;
-
     count.textContent = `${data.length} ${data.length === 1 ? 'result' : 'results'}`;
     renderListings(data);
-  } catch (error) {
+  } catch (_) {
     if (currentRequest !== requestNumber) return;
-    count.textContent = '0 results';
+    count.textContent = 'Search unavailable';
     results.replaceChildren();
-    errorMessage.textContent = error.message || 'Unable to load listings.';
+    errorMessage.textContent = 'Unable to load listings. Please try again.';
     errorMessage.hidden = false;
+    retryListings.hidden = false;
+  } finally {
+    if (currentRequest === requestNumber) {
+      listingRequest = undefined;
+      results.setAttribute('aria-busy', 'false');
+    }
   }
 }
 
@@ -201,11 +247,15 @@ document.getElementById('clearFilters').addEventListener('click', () => {
 
 searchInput.addEventListener('input', () => {
   clearTimeout(searchTimer);
+  invalidateSearch();
+  results.setAttribute('aria-busy', 'true');
   searchTimer = setTimeout(loadListings, 250);
 });
 
 [department, course, edition, minPrice, maxPrice, sortSelect, conditionFilter, housingFilter]
   .forEach(control => control.addEventListener('change', loadListings));
+
+retryListings.addEventListener('click', () => { searchInput.focus(); loadListings(); });
 
 loadFilterOptions();
 loadListings();

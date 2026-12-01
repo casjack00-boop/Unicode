@@ -1,3 +1,4 @@
+const { safeErrorId } = require('../http-security');
 // UniMarket: seller ratings
 //   GET  /api/sellers/:id/rating   -> average, count, recent comments, and your own rating
 //   POST /api/sellers/:id/rating   -> rate a seller after a completed purchase
@@ -74,7 +75,7 @@ router.get('/:id/rating', optionalUser, async (req, res) => {
       mine
     });
   } catch (error) {
-    console.error('Read rating error:', error);
+    console.error('Read rating error:', safeErrorId(error));
     res.status(500).json({ error: 'Unable to load ratings.' });
   }
 });
@@ -109,7 +110,7 @@ router.post('/:id/rating', requireUser, async (req, res) => {
     if (!result.rowCount) return res.status(403).json({ error: 'Only buyers who completed a purchase from this seller can leave a rating.' });
     res.json({ ok: true });
   } catch (error) {
-    console.error('Save rating error:', error);
+    console.error('Save rating error:', safeErrorId(error));
     res.status(500).json({ error: 'Unable to save your rating.' });
   }
 });

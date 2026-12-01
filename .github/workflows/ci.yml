@@ -1,0 +1,167 @@
+name: UniMarket CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node-regression:
+    name: Node.js regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check changed lines for whitespace errors
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$PUSH_BEFORE" ;;
+            *) base="" ;;
+          esac
+          if [[ -z "$base" || "$base" == 0000000000000000000000000000000000000000 ]]; then
+            # Manual runs and new branches have no previous push range.
+            if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+              base=$(git rev-parse HEAD^)
+            else
+              base=$(git hash-object -t tree /dev/null)
+            fi
+          fi
+          git -c core.whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol diff --check "$base" HEAD --
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.x'
+          package-manager-cache: false
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Check JavaScript syntax
+        run: npm run check:syntax
+
+      - name: Run regression tests
+        run: npm test
+
+  postgres-integration:
+    name: PostgreSQL integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: unimarket_ci_admin
+          POSTGRES_PASSWORD: unimarket_ci_admin_only
+          POSTGRES_DB: postgres
+        ports:
+          - '127.0.0.1:5432:5432'
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U unimarket_ci_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NODE_ENV: development
+      UNIMARKET_INTEGRATION_MODE: ci
+      UNIMARKET_MAIL_MODE: console
+      PORT: '3001'
+      UNIMARKET_TEST_ORIGIN: http://127.0.0.1:3001
+      DATABASE_URL: postgresql://unimarket_ci:unimarket_ci_only@127.0.0.1:5432/unimarket_ci_${{ github.run_id }}_${{ github.run_attempt }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.x'
+          package-manager-cache: false
+
+      - name: Provision isolated database and run SQL integration
+        shell: bash
+        env:
+          UNIMARKET_CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          UNIMARKET_UPLOAD_DIR: ${{ runner.temp }}/unimarket-ci-${{ github.run_id }}_${{ github.run_attempt }}/uploads
+        run: |
+          set -euo pipefail
+          psql --version
+          # Refuse to reuse a pre-existing directory or follow a pre-existing link.
+          mkdir -m 700 -- "$(dirname "$UNIMARKET_UPLOAD_DIR")"
+          mkdir -m 700 -- "$UNIMARKET_UPLOAD_DIR"
+          node scripts/ci-database.js
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run live API integration
+        env:
+          UNIMARKET_UPLOAD_DIR: ${{ runner.temp }}/unimarket-ci-${{ github.run_id }}_${{ github.run_attempt }}/uploads
+        run: node scripts/ci-integration.js
+
+  dependency-security:
+    name: Dependency security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.x'
+          package-manager-cache: false
+
+      - name: Audit locked dependencies (moderate or higher)
+        run: npm run audit:security
+
+  browser-regression:
+    name: Browser regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install isolated browser test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3.12 -m venv .venv-browser
+          .venv-browser/bin/python --version
+          .venv-browser/bin/python -m pip install --only-binary=:all: -r scripts/browser-requirements.txt
+          .venv-browser/bin/python -m pip check
+          .venv-browser/bin/python -m playwright install --with-deps chromium
+
+      - name: Run layout and synthetic interaction regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          .venv-browser/bin/python scripts/browser-smoke.py

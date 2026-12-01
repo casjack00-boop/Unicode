@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Source+Sans+3:wght@400;600&display=swap">
   <link rel="stylesheet" href="/item.css">
+  <link rel="stylesheet" href="/photo-gallery.css">
   <link rel="stylesheet" href="/accessibility.css">
   <link rel="stylesheet" href="/discovery.css">
   <link rel="stylesheet" href="/seller-tools.css">
@@ -35,6 +36,15 @@
           <a href="/browse.html" class="back" aria-label="Back to Browse">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#002D72" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>
           </a>
+          <details id="listing-owner-menu" class="listing-owner-menu" hidden>
+            <summary aria-label="Listing options" title="Listing options">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+            </summary>
+            <div class="listing-owner-options">
+              <a id="edit-own-listing" hidden>Edit listing</a>
+              <a id="manage-own-listing" href="/my-listings.html">Manage listings</a>
+            </div>
+          </details>
           <button type="button" id="photo-count" class="photo-count" hidden></button>
         </div>
 
@@ -43,7 +53,6 @@
             <div class="price-row"><span id="price" class="price"></span>
               <div class="price-actions">
                 <button type="button" id="share-listing" class="item-icon" aria-label="Share listing" title="Share listing"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15 5.63 20.66 12 15 18.37V15h-1c-4.11 0-7.39 1.11-10.16 3.1C5.21 14.77 8.31 11 14 11h1V5.63M14 3v7C6.23 10 3.24 15.13 2 21c3.39-4.1 7.26-5 12-5v5l8-9-8-9z"/></svg></button>
-                <button type="button" id="bookmark-btn" class="item-icon" aria-label="Save item" aria-pressed="false" title="Save item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
               </div>
             </div>
             <h1 id="title" class="title"></h1>
@@ -132,7 +141,9 @@
     </article>
   </main>
 
+  <script src="/session-hint.js"></script>
   <script src="/discovery.js"></script>
+  <script src="/photo-gallery.js"></script>
   <script src="/item.js"></script>
 </body>
 </html>

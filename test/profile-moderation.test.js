@@ -26,7 +26,8 @@ function browser(search = '?id=7') {
 function profileRoute(id, viewer) {
   const routes = {}, calls = [];
   const router = {use(){}, get(url, fn){routes[url]=fn;}, patch(){}};
-  vm.runInNewContext(read('server/routes/profiles.js'), {require(name){
+  vm.runInNewContext(read('server/routes/profiles.js'), {require(name) {
+    if (name === '../http-security') return require('../server/http-security');
     if(name==='express')return {Router:()=>router};
     if(name==='../db')return {async query(sql,params){calls.push({sql,params});return {rows:calls.length===1?[student]:[]};}};
     return ()=>{};

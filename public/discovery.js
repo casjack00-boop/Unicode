@@ -2,6 +2,7 @@
   'use strict';
   const byId = id => document.getElementById(id);
   const endpoint = '/api/discovery';
+  async function knownGuest() { return (await window.UniMarketSession?.read())?.guest === true; }
   async function request(path, method = 'GET', body) {
     const options = { method, credentials: 'same-origin', cache: 'no-store' };
     if (body !== undefined) { options.headers = { 'Content-Type': 'application/json' }; options.body = JSON.stringify(body); }
@@ -10,6 +11,7 @@
     if (!response.ok) {
       const error = new Error(data.error || 'Unable to complete this request.');
       error.status = response.status;
+      if (response.status === 401) window.UniMarketSession?.noteGuest();
       throw error;
     }
     return data;
@@ -25,17 +27,25 @@
     container.replaceChildren();
     for (const item of listings) {
       const card = el('article', undefined, 'discovery-card');
+      const available = ['active','reserved'].includes(item.status);
+      const itemUrl = '/item.html?id=' + encodeURIComponent(item.id);
+      const photo = el(available ? 'a' : 'div', undefined, 'discovery-photo');
+      if (available) {
+        photo.href = itemUrl;
+        photo.setAttribute('aria-label', 'View listing: ' + item.title);
+      }
+      const showPlaceholder = () => photo.replaceChildren(el('span', 'No photo', 'listing-photo-placeholder'));
       if (item.photo_url) {
         const img = el('img'); img.alt = ''; img.loading = 'lazy';
+        img.addEventListener('error', showPlaceholder, { once: true });
         img.src = item.photo_url;
-        img.addEventListener('error', () => img.remove());
-        card.append(img);
-      }
-      const available = ['active','reserved'].includes(item.status);
+        photo.append(img);
+      } else showPlaceholder();
+      card.append(photo);
       const title = el(available ? 'a' : 'span', item.title);
-      if (available) title.href = '/item.html?id=' + encodeURIComponent(item.id);
+      if (available) title.href = itemUrl;
       card.append(title, el('strong', price(item.price_cents)),
-        el('p', item.status === 'reserved' ? 'Reserved' : available ? String(item.condition || '').replaceAll('_', ' ') : 'Sold / unavailable'));
+        el('p', item.status === 'reserved' ? 'Reserved' : available ? ({new: 'New', like_new: 'Like new', good: 'Good', fair: 'Fair'})[item.condition] || String(item.condition || '').replaceAll('_', ' ') : 'Sold / unavailable'));
       if (onRemove) {
         const button = el('button', 'Remove saved item', 'discovery-button');
         button.type = 'button'; button.setAttribute('aria-label', 'Remove ' + item.title + ' from saved items');
@@ -51,7 +61,7 @@
   }
   function showLogin(status) {
     const link = el('a', 'Log in to UniMarket', 'discovery-link'); link.href = '/login.html';
-    status.replaceChildren(document.createTextNode('Sign in to use this feature. '), link);
+    status.replaceChildren(document.createTextNode('Log in to use this feature. '), link);
   }
   function saveControl(listing, buttons, status) {
     const id = encodeURIComponent(listing.id);
@@ -69,7 +79,7 @@
     async function refresh() {
       if (busy) return;
       busy = true; disable(true);
-      try { setSaved((await request('/saved/' + id)).saved); }
+      try { setSaved(await knownGuest() ? false : (await request('/saved/' + id)).saved); }
       catch (error) { setSaved(false); if (error.status !== 401) status.textContent = error.message; }
       finally { busy = false; disable(false); }
     }
@@ -77,6 +87,7 @@
       if (busy) return;
       busy = true; disable(true);
       try {
+        if (await knownGuest()) { setSaved(false); showLogin(status); return; }
         const data = await request('/saved/' + id, saved ? 'DELETE' : 'PUT');
         setSaved(data.saved);
         status.textContent = saved ? 'Saved: ' + listing.title : 'Removed from saved items: ' + listing.title;
@@ -88,16 +99,18 @@
     return { setSaved, disable, refresh, get busy() { return busy; } };
   }
   async function initItem(listing) {
-    const control = saveControl(listing, [byId('save-btn'), byId('bookmark-btn')], byId('discovery-item-status'));
+    const control = saveControl(listing, [byId('save-btn')], byId('discovery-item-status'));
     await control.refresh();
-    request('/recent/' + encodeURIComponent(listing.id), 'PUT').catch(() => {});
+    if (!(await knownGuest())) request('/recent/' + encodeURIComponent(listing.id), 'PUT').catch(() => {});
     window.addEventListener('pageshow', event => { if (event.persisted) control.refresh(); });
   }
   let browseControls = [];
   async function refreshBrowse(controls = browseControls) {
     for (const {control} of controls) if (!control.busy) control.disable(true);
     try {
-      const { listings } = await request('/saved');
+      const guest = await knownGuest();
+      if (controls !== browseControls) return;
+      const { listings } = guest ? { listings: [] } : await request('/saved');
       const savedIds = new Set(listings.map(item => String(item.id)));
       if (controls !== browseControls) return;
       for (const {listing, control} of controls) if (!control.busy) control.setSaved(savedIds.has(String(listing.id)));
@@ -189,6 +202,7 @@
     byId('personal-list').replaceChildren();
     if (!visible) return;
     try {
+      if (await knownGuest() || current !== personalRequest) return;
       const data = await request('/recommendations');
       if (current !== personalRequest) return;
       byId('personal-status').textContent = data.enabled
@@ -235,6 +249,32 @@
     window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   }
   window.UniMarketDiscovery = { initBrowse, showPersonalRecommendations, initItem(listing) { initItem(listing); showSimilar(listing); initShare(listing); } };
+  // Saved items can be opened from Browse, Profile or Settings. Keep direct entry safe.
+  function initSavedNavigation() {
+    const back = byId('saved-back');
+    if (!back) return;
+    const entryPages = new Set(['/', '/index.html', '/browse.html', '/academic.html',
+      '/item.html', '/login.html', '/messages.html', '/my-listings.html', '/notifications.html',
+      '/post.html', '/profile.html', '/roommates.html', '/safety.html', '/settings.html',
+      '/transactions.html', '/help.html', '/moderation.html', '/moderation-reports.html',
+      '/moderation-disputes.html', '/account-moderation.html', '/support-admin.html']);
+    let previous;
+    try {
+      const candidate = new URL(document.referrer);
+      if (candidate.origin === location.origin && entryPages.has(candidate.pathname)) previous = candidate;
+    } catch (_) { /* Direct entry: keep the Browse fallback. */ }
+    if (!previous) return;
+    back.href = previous.pathname + previous.search + previous.hash;
+    back.setAttribute('aria-label', 'Back to previous page');
+    back.title = 'Back to previous page';
+    back.addEventListener('click', event => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+          event.shiftKey || event.altKey || history.length <= 1) return;
+      event.preventDefault();
+      history.back();
+    });
+  }
+  initSavedNavigation();
   if (byId('library-status')) initLibrary();
   initPricing();
   initPersonalisation();

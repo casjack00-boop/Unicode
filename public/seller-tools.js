@@ -18,7 +18,7 @@
     return Object.entries(data.fields).some(([id, value]) => id !== 'measure-unit' && value !== '') || data.condition !== 'good';
   }
   function save() {
-    if (!ready || finished) return;
+    if (editingListing || !ready || finished) return;
     const data = snapshot();
     try {
       if (nonempty(data)) localStorage.setItem(key, JSON.stringify(data));
@@ -86,7 +86,43 @@
     save();
   });
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+  async function initEdit() {
+    document.title = 'Edit listing | UniMarket';
+    byId('post-heading').textContent = 'Edit listing';
+    byId('postBtn').textContent = 'Save changes';
+    byId('draft-panel').hidden = true;
+    byId('edit-notice').hidden = false;
+    byId('post-cancel').href = editParams.get('from') === 'item'
+      ? '/item.html?id=' + encodeURIComponent(editListingId) : '/my-listings.html';
+    const notice = byId('edit-status');
+    try {
+      const user = await checkLogin();
+      if (!user) throw new Error('Log in to edit your listing.');
+      const response = await fetch('/api/listings/' + encodeURIComponent(editListingId) + '/edit',
+        { credentials: 'same-origin', cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok || !data.listing) throw new Error(data.error || 'Unable to load listing.');
+      const item = data.listing;
+      // Preserve an older custom meeting spot that is no longer a suggested option.
+      const spot = byId('meetingSpot');
+      if (item.meeting_spot && !Array.from(spot.options).some(option => option.value === item.meeting_spot)) {
+        const option = document.createElement('option');
+        option.value = option.textContent = item.meeting_spot;
+        spot.append(option);
+      }
+      apply(fromListing(item));
+      setExistingPhotos(item.photos);
+      notice.textContent = 'Edit details or photos, then select Save changes.';
+      form.inert = false;
+      byId('postBtn').disabled = false;
+    } catch (error) {
+      // Never fall back to the new-listing flow on an edit failure.
+      notice.textContent = error.message;
+      showMessage(error.message, 'error');
+    }
+  }
   async function init() {
+    if (editingListing) return initEdit();
     const user = await checkLogin();
     if (!user) { status.textContent = 'Log in to use listing drafts.'; return; }
     key = `unimarket:listings:draft:v1:${user.id}`;

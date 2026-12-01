@@ -8,6 +8,7 @@ function setup(rows = [{ id: 12 }]) {
   const router = { use() {} };
   for (const method of ['get', 'post', 'patch']) router[method] = (path, handler) => { routes[method + path] = handler; };
   vm.runInNewContext(source, { require(name) {
+    if (name === '../http-security') return require('../server/http-security');
     if (name === 'express') return { Router: () => router };
     if (name === '../db') return { async query(sql, params) { calls.push({ sql, params }); return { rows }; } };
     if (name === '../safety-rules') return { safetyError: () => false };

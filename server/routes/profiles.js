@@ -1,3 +1,4 @@
+const { safeErrorId } = require('../http-security');
 // UniMarket student profiles. Reuses the existing users and listings tables.
 const express = require('express');
 const pool = require('../db');
@@ -32,7 +33,7 @@ router.get('/me', async (req, res) => {
     if (!profile) return res.status(404).json({ error: 'Student not found.' });
     res.json(profile);
   } catch (err) {
-    console.error('Profile error:', err);
+    console.error('Profile error:', safeErrorId(err));
     res.status(500).json({ error: 'Unable to load profile.' });
   }
 });
@@ -58,7 +59,7 @@ router.patch('/me', async (req, res) => {
     if (!rows.length) return res.status(404).json({ error: 'Student not found.' });
     res.json({ ok: true, user: rows[0] });
   } catch (err) {
-    console.error('Update profile error:', err);
+    console.error('Update profile error:', safeErrorId(err));
     res.status(500).json({ error: 'Unable to update profile.' });
   }
 });
@@ -95,7 +96,7 @@ router.get('/:id/reviews/:role', async (req, res) => {
     const { rows } = await pool.query(sql, [id, offset]);
     res.json({ reviews: rows.slice(0, 20), next_offset: rows.length > 20 ? offset + 20 : null });
   } catch (err) {
-    console.error('Review history error:', err);
+    console.error('Review history error:', safeErrorId(err));
     res.status(500).json({ error: 'Unable to load review history.' });
   }
 });
@@ -111,7 +112,7 @@ router.get('/:id', async (req, res) => {
     if (!profile) return res.status(404).json({ error: 'Student not found.' });
     res.json({ ...profile, is_owner: isOwner });
   } catch (err) {
-    console.error('Public profile error:', err);
+    console.error('Public profile error:', safeErrorId(err));
     res.status(500).json({ error: 'Unable to load student profile.' });
   }
 });

@@ -1,5 +1,7 @@
 # Validation summary — 26 November 2026
 
+This is a historical record. See [release notes](release-notes.md) for the later Package S acceptance evidence and [continuous integration](continuous-integration.md) for current CI procedures. The submission commands below describe the historical branch, not the current release branch.
+
 Scope: Packages A–M, including the interface refinements and review history. Package N is documentation only. This is a capstone validation record, not a production security certification.
 
 | Check | Result | Evidence |
@@ -32,3 +34,15 @@ See [integration notes](integration.md) for the source-level security review and
 ## Submission gate
 
 Before requesting PR review: check the working tree is clean, `git rev-list --left-right --count HEAD...origin/feature/unimarket-overhaul` is `0 0` after fetching, and the existing pull request targets the agreed branch. Review changed files for credentials, local data and uploads. Attach or summarise independent QA findings, document unresolved risks and request team review; do not merge without approval.
+
+## Later acceptance — Package U (1 December 2026)
+
+The historical results above are retained unchanged. The later implementation
+`a1f3a9f` passed 392 Node tests, 134 syntax checks, the npm locked dependency
+audit (zero vulnerabilities) and all eight GitHub CI check contexts. The separate
+restricted staging revision `3b5a148` passed 10 hosted security probes and 15
+manual functional checks as reported by the developer. The harness was removed
+and staging restored to email mode at `6dd8137`. See [release notes](release-notes.md)
+and [Render staging](render-staging.md) for the test scope, evidence and limitations.
+These results do not prove real email delivery, persistence of uploaded files
+across restarts or suitability for arbitrary ingress topologies.

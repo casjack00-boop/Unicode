@@ -8,7 +8,8 @@ function setup(result={rows:[],rowCount:0}){
   const calls=[],handlers={},router={use(){}};
   for(const verb of ['get','post','put','patch'])router[verb]=(url,fn)=>{handlers[verb+url]=fn;};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../server/routes/academic.js'),'utf8'),{
-    require(name){if(name==='express')return{Router:()=>router};if(name==='../db')return{async query(sql,params){calls.push({sql,params});return result;}};if(name==='../academic-rules')return rules;return ()=>{};},module:{},console
+    require(name) {
+    if (name === '../http-security') return require('../server/http-security');if(name==='express')return{Router:()=>router};if(name==='../db')return{async query(sql,params){calls.push({sql,params});return result;}};if(name==='../academic-rules')return rules;return ()=>{};},module:{},console
   });
   const req={user:{id:42},body:{major:'Computer Science',department:'csci',user_id:999},params:{id:'7'}};
   const res={code:200,status(n){this.code=n;return this;},json(data){this.body=data;return this;}};

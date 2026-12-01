@@ -127,6 +127,24 @@ function closeActions(restoreFocus = false) {
   actionTrigger = null;
   if (restoreFocus && trigger?.isConnected) trigger.focus({ preventScroll: true });
 }
+// Fixed-position overlays use layout-viewport coordinates. Bound them to the
+// visible viewport as well, including when a keyboard or pinch zoom reduces it.
+function messageMenuViewport(viewport, width, height) {
+  return viewport && viewport.width > 0 && viewport.height > 0
+    ? { left: viewport.offsetLeft, top: viewport.offsetTop, width: viewport.width, height: viewport.height }
+    : { left: 0, top: 0, width, height };
+}
+function messageMenuPosition(rect, width, height, viewport, mine) {
+  const minLeft = viewport.left + 8, minTop = viewport.top + 8;
+  const maxLeft = viewport.left + viewport.width - width - 8;
+  const maxTop = viewport.top + viewport.height - height - 8;
+  const preferredTop = rect.bottom + height + 12 <= viewport.top + viewport.height
+    ? rect.bottom + 4 : rect.top - height - 4;
+  return {
+    left: Math.max(minLeft, Math.min(maxLeft, mine ? rect.right - width : rect.left)),
+    top: Math.max(minTop, Math.min(maxTop, preferredTop))
+  };
+}
 function openActions(trigger, message, mine, senderName) {
   if (actionTrigger === trigger) return;
   closeActions();
@@ -137,9 +155,12 @@ function openActions(trigger, message, mine, senderName) {
   actionMenu.querySelector('[data-action="reply"]').disabled = contactBlocked;
   actionMenu.hidden = false;
   const rect = trigger.getBoundingClientRect();
-  const width = actionMenu.offsetWidth, height = actionMenu.offsetHeight;
-  const left = Math.max(8, Math.min(innerWidth - width - 8, mine ? rect.right - width : rect.left));
-  const top = rect.bottom + height + 8 <= innerHeight ? rect.bottom + 4 : Math.max(8, rect.top - height - 4);
+  const viewport = messageMenuViewport(window.visualViewport, innerWidth, innerHeight);
+  const availableWidth = Math.max(1, viewport.width - 16);
+  actionMenu.style.minWidth = Math.min(150, availableWidth) + 'px';
+  actionMenu.style.maxWidth = availableWidth + 'px';
+  actionMenu.style.maxHeight = Math.max(1, viewport.height - 16) + 'px';
+  const { left, top } = messageMenuPosition(rect, actionMenu.offsetWidth, actionMenu.offsetHeight, viewport, mine);
   actionMenu.style.left = left + 'px';
   actionMenu.style.top = top + 'px';
   actionMenu.querySelector('button').focus({ preventScroll: true });
@@ -283,6 +304,8 @@ actionMenu.addEventListener('focusout', event => {
 });
 el('message-history').addEventListener('scroll', () => { cancelMessagePress(); closeActions(); }, { passive: true });
 window.addEventListener('resize', () => closeActions());
+window.visualViewport?.addEventListener('resize', () => closeActions());
+window.visualViewport?.addEventListener('scroll', () => closeActions());
 el('cancel-reply').addEventListener('click', () => { clearReply(); el('message-input').focus(); });
 el('cancel-report').addEventListener('click', () => { if (!reportSending) reportDialog.close(); });
 reportDialog.addEventListener('cancel', event => { if (reportSending) event.preventDefault(); });

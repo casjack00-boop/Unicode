@@ -7,6 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Source+Sans+3:wght@400;600&display=swap">
   <link rel="stylesheet" href="/browse.css">
+  <script src="/photo-gallery.js" defer></script>
+  <script src="/session-hint.js" defer></script>
   <script src="/discovery.js" defer></script>
   <script src="/browse.js" defer></script>
   <link rel="stylesheet" href="/accessibility.css">
@@ -36,7 +38,7 @@
         <div class="search">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5A6478" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
           <label for="searchInput" class="sr-only">Search listings</label>
-          <input id="searchInput" type="search" placeholder="Search by title, ISBN, or item">
+          <input id="searchInput" type="search" maxlength="200" placeholder="Search by title, ISBN, or item">
         </div>
         <a class="notice-link notice-icon" data-notice-link href="/notifications.html" aria-label="Notifications" title="Notifications" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span hidden aria-hidden="true"></span></a>
       </div>
@@ -54,8 +56,11 @@
     </nav>
 
     <main class="content">
-      <button id="save-search-alert" type="button" class="discovery-button">Save search alert</button>
-      <div class="discovery-links"><a class="discovery-link" href="/saved.html">Saved &amp; recently viewed</a><a class="discovery-link" href="/academic.html">Textbook requests &amp; discovery</a></div>
+      <div class="discovery-links" role="group" aria-label="Marketplace shortcuts">
+        <button id="save-search-alert" type="button" class="discovery-button">Save search alert</button>
+        <a class="discovery-link" href="/saved.html">Saved &amp; recently viewed</a>
+        <a class="discovery-link" href="/academic.html">Textbook requests &amp; discovery</a>
+      </div>
       <div class="toolbar">
         <div class="result-tools"><span id="resultCount" role="status">Loading...</span>
           <button id="filterToggle" class="filter-btn" type="button" aria-label="Filters" aria-controls="filters" aria-expanded="false">
@@ -86,10 +91,10 @@
         </div>
         <div class="filter-grid">
           <label>Min price ($)
-            <input id="minPrice" type="number" min="0" step="0.01" inputmode="decimal">
+            <input id="minPrice" type="number" min="0" max="10000" step="0.01" inputmode="decimal" aria-describedby="price-error">
           </label>
           <label>Max price ($)
-            <input id="maxPrice" type="number" min="0" step="0.01" inputmode="decimal">
+            <input id="maxPrice" type="number" min="0" max="10000" step="0.01" inputmode="decimal" aria-describedby="price-error">
           </label>
         </div>
         <div class="filter-grid">
@@ -100,6 +105,7 @@
             <select id="housingFilter"><option value="">Any housing</option><option value="on_campus">On campus</option><option value="off_campus">Off campus</option></select>
           </label>
         </div>
+        <p id="price-error" role="alert" class="filter-error" hidden></p>
         <button id="clearFilters" class="clear-btn" type="button">Clear filters</button>
       </section>
 
@@ -110,8 +116,9 @@
         <a href="/settings.html?from=browse#personalisation" class="discovery-link">Manage recommendation privacy</a>
       </section>
       <p id="browse-save-status" class="discovery-status" role="status"></p>
-      <div id="listingResults" class="grid"></div>
+      <div id="listingResults" class="grid" aria-busy="false"></div>
       <p id="errorMessage" class="error" role="alert" hidden></p>
+      <button id="retryListings" class="clear-btn" type="button" hidden>Retry search</button>
     </main>
 
     <!-- Bottom navigation -->

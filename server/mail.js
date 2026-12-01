@@ -2,31 +2,30 @@
 // Sends the 6-digit login code.
 //   Gmail (GMAIL_USER + GMAIL_APP_PASSWORD in .env) -> real email
 //   Resend (RESEND_API_KEY + UNIMARKET_MAIL_FROM)   -> real email
-//   Nothing set (local only)                        -> code prints in the server window
+//   Explicit console (local only), or no credentials in development -> console code
 const nodemailer = require('nodemailer');
 
-function mailMode(env = process.env) {
-  if (env.GMAIL_USER && env.GMAIL_APP_PASSWORD) return 'email';
-  const mode = env.UNIMARKET_MAIL_MODE || (env.NODE_ENV === 'production' ? 'email' : 'console');
-  if (mode === 'console' && env.NODE_ENV !== 'production') return mode;
-  if (mode === 'email' && env.RESEND_API_KEY && env.UNIMARKET_MAIL_FROM) return mode;
+function mailProvider(env = process.env) {
+  const mode = env.UNIMARKET_MAIL_MODE;
+  const production = env.NODE_ENV === 'production';
+  const gmailConfigured = Boolean(env.GMAIL_USER && env.GMAIL_APP_PASSWORD);
+  const resendConfigured = Boolean(env.RESEND_API_KEY && env.UNIMARKET_MAIL_FROM);
+  if (mode === 'console' && !production) return 'console';
+  if (mode && mode !== 'email') throw new Error('Email delivery is not configured.');
+  if (gmailConfigured) return 'gmail';
+  if (resendConfigured) return 'resend';
+  const partialCredentials = env.GMAIL_USER || env.GMAIL_APP_PASSWORD || env.RESEND_API_KEY || env.UNIMARKET_MAIL_FROM;
+  if (!production && !mode && !partialCredentials) return 'console';
   throw new Error('Email delivery is not configured.');
 }
 
-let gmail = null;
-function gmailTransport(env) {
-  if (!gmail) {
-    gmail = nodemailer.createTransport({
-      service: 'gmail',
-      auth: { user: env.GMAIL_USER, pass: env.GMAIL_APP_PASSWORD }
-    });
-  }
-  return gmail;
+function mailMode(env = process.env) {
+  return mailProvider(env) === 'console' ? 'console' : 'email';
 }
 
 async function sendCode(email, code, { env = process.env, fetcher = globalThis.fetch, logger = console } = {}) {
-  const mode = mailMode(env);
-  if (mode === 'console') {
+  const provider = mailProvider(env);
+  if (provider === 'console') {
     logger.log(`[DEV] Verification code for ${email}: ${code}`);
     return false;
   }
@@ -35,8 +34,15 @@ async function sendCode(email, code, { env = process.env, fetcher = globalThis.f
   const text = `Your UniMarket verification code is ${code}\n\nIt expires in 10 minutes. If you didn't ask for this, you can ignore this email.`;
 
   // Gmail
-  if (env.GMAIL_USER && env.GMAIL_APP_PASSWORD) {
-    await gmailTransport(env).sendMail({
+  if (provider === 'gmail') {
+    const transport = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user: env.GMAIL_USER, pass: env.GMAIL_APP_PASSWORD },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000
+    });
+    const result = await transport.sendMail({
       from: `UniMarket <${env.GMAIL_USER}>`,
       to: email,
       subject,
@@ -49,6 +55,7 @@ async function sendCode(email, code, { env = process.env, fetcher = globalThis.f
         `<p style="color:#5A6478">It expires in 10 minutes. If you didn't ask for this, you can ignore this email.</p>` +
         `</div>`
     });
+    if (!result?.accepted?.length) throw new Error('Email delivery failed.');
     return true;
   }
 

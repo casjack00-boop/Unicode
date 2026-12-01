@@ -26,23 +26,6 @@ function applyFilter() {
   }
 }
 filter.addEventListener('change', applyFilter);
-async function changePrice(id, price, button, input) {
-  button.disabled = true;
-  input.disabled = true;
-  try {
-    const response = await fetch('/api/listings/' + encodeURIComponent(id) + '/price', {
-      method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ price })
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Unable to update price.');
-    message.textContent = 'Price updated.'; message.className = 'message ok';
-    await loadMyListings();
-  } catch (error) {
-    message.textContent = error.message; message.className = 'message error';
-    button.disabled = false; input.disabled = false;
-  }
-}
-
 function formatPrice(cents) {
   if (cents === 0) return 'Free';
   const dollars = cents / 100;
@@ -90,17 +73,25 @@ async function loadMyListings() {
       const row = el('div', 'row' + (sold ? ' sold' : ''));
       row.dataset.listingStatus = item.status;
 
-      const photo = el('div', 'row-photo');
+      const itemUrl = '/item.html?id=' + encodeURIComponent(item.id);
+      const photo = el(sold ? 'div' : 'a', 'row-photo');
+      if (!sold) {
+        photo.href = itemUrl;
+        photo.setAttribute('aria-label', 'View listing: ' + item.title);
+      }
+      const showPlaceholder = () => photo.replaceChildren(el('span', 'listing-photo-placeholder', 'No photo'));
       if (item.photo_url) {
         const img = document.createElement('img');
-        img.src = item.photo_url;
         img.alt = '';
+        img.loading = 'lazy';
+        img.addEventListener('error', showPlaceholder, { once: true });
+        img.src = item.photo_url;
         photo.append(img);
-      }
+      } else showPlaceholder();
 
       const text = el('div', 'row-text');
       const title = el(sold ? 'span' : 'a', 'row-title', item.title);
-      if (!sold) title.href = '/item.html?id=' + encodeURIComponent(item.id);
+      if (!sold) title.href = itemUrl;
       text.append(title, el('span', 'row-price', formatPrice(item.price_cents)));
       text.append(el('span', 'badge' + (sold ? ' sold' : ''), sold ? 'Sold' : reserved ? 'Reserved' : 'For sale'));
 
@@ -130,23 +121,10 @@ async function loadMyListings() {
         actions.append(copy, removeBtn);
       }
       row.append(photo, text, actions);
-      if (!sold && !reserved) {
-        const edit = el('button', 'small-btn', 'Edit price'); edit.type = 'button';
-        const priceForm = el('form', 'seller-edit'); priceForm.hidden = true;
-        priceForm.id = 'price-form-' + item.id;
-        edit.setAttribute('aria-controls', priceForm.id); edit.setAttribute('aria-expanded', 'false');
-        const label = el('label', null, 'New asking price ($)');
-        const input = el('input'); input.id = 'price-edit-' + item.id; label.htmlFor = input.id;
-        input.type = 'number'; input.min = '0'; input.max = '10000'; input.step = '0.01'; input.required = true; input.value = (item.price_cents / 100).toFixed(2);
-        const buttons = el('div', 'seller-edit-actions');
-        const save = el('button', 'seller-button', 'Save price'); save.type = 'submit';
-        const cancel = el('button', 'seller-button', 'Cancel'); cancel.type = 'button';
-        function toggle(open) { priceForm.hidden = !open; edit.setAttribute('aria-expanded', String(open)); (open ? input : edit).focus(); }
-        edit.addEventListener('click', () => toggle(priceForm.hidden));
-        cancel.addEventListener('click', () => toggle(false));
-        priceForm.addEventListener('submit', event => { event.preventDefault(); if (priceForm.reportValidity()) changePrice(item.id, Number(input.value), save, input); });
-        buttons.append(save, cancel); priceForm.append(label, input, buttons);
-        actions.prepend(edit); row.append(priceForm);
+      if (item.status === 'active') {
+        const edit = el('a', 'seller-button', 'Edit');
+        edit.href = '/post.html?edit=' + encodeURIComponent(item.id);
+        actions.prepend(edit);
       }
       listingsContainer.appendChild(row);
     });

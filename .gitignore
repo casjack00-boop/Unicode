@@ -2,3 +2,6 @@ node_modules/
 .env
 cookies.txt
 uploads/
+.venv-browser/
+browser-test-results/
+__pycache__/
