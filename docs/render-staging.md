@@ -46,12 +46,13 @@ sample-title-based predicates against actual data before a production rollout.
 
 Render mode binds to `0.0.0.0:$PORT`, with the canonical Host and exact HTTPS
 marker still mandatory. Express global trust proxy remains disabled. The
-candidate accepts a valid single `CF-Connecting-IP` only when it agrees with
-the rightmost parsed `X-Forwarded-For` address, ignoring any preceding valid
-addresses. Invalid or inconsistent headers fail closed with 403. This assumes
-public-only ingress with no direct private access and requires real hosted
-verification; equality alone does not establish trust if a client controls both
-headers. Do not use on a topology with direct untrusted access, including a paid
+candidate uses a valid single `CF-Connecting-IP` as the client identity and
+requires its membership in a bounded, valid `X-Forwarded-For` chain. The hosted
+diagnostic observed three addresses with the edge client at index zero, not
+the suffix. Membership is a consistency check only; it does not authenticate
+the header. Public Cloudflare ingress rejects caller-supplied CF-Connecting-IP
+and free Render web services cannot receive private-network requests. Invalid
+or inconsistent headers fail closed with 403. Hosted verification is required. Do not use on a topology with direct untrusted access, including a paid
 service with accessible private ingress, without a separately reviewed boundary.
 
 On the isolated service, verify actual edge header replacement/append semantics
@@ -88,4 +89,6 @@ submission deadline before any merge to main.
 
 References: https://render.com/docs/web-services, https://render.com/docs/free,
 https://render.com/docs/health-checks, https://render.com/docs/environment-variables,
-https://render.com/articles/how-to-proxy-analytics-through-your-own-domain.
+https://render.com/articles/how-to-proxy-analytics-through-your-own-domain,
+https://render.com/articles/host-pocketbase-on-render,
+https://render.com/docs/private-network.

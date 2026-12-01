@@ -42,9 +42,10 @@ function validateConfig(env = process.env, { mailMode, filesystem = fs, root = p
 
 // The local TLS proxy MUST overwrite these headers, not append client values.
 // Render mode is a staging candidate for isolated public-only Render ingress.
-// Require agreement between the edge client header and the appended XFF suffix.
-// Hosted verification must establish that the platform overwrites the former
-// and appends the real address as the latter; never trust the leftmost XFF.
+// Public Cloudflare ingress protects CF-Connecting-IP from caller substitution.
+// Free Render services cannot receive private-network traffic. Do not use this
+// contract with untrusted private ingress. XFF membership is consistency only,
+// not proof of trust; never select a client by its position in the chain.
 // No global Express trust proxy setting: trust applies only at this boundary.
 const validAddress = value => typeof value === 'string' && !value.includes('%') && isIP(value) !== 0;
 function renderClientAddress(req) {
@@ -52,7 +53,7 @@ function renderClientAddress(req) {
   const edge = req.get('cf-connecting-ip');
   if (!validAddress(edge) || typeof forwarded !== 'string' || forwarded.length > 1024) return null;
   const chain = forwarded.split(',').map(value => value.trim());
-  if (chain.length > 16 || !chain.every(validAddress) || chain.at(-1) !== edge) return null;
+  if (chain.length > 16 || !chain.every(validAddress) || !chain.includes(edge)) return null;
   return edge;
 }
 function productionBoundary(config) {
